@@ -771,6 +771,7 @@ function pageRecipe(id){
       <button class="btn ghost" data-act="cooked" data-v="${esc(id)}">✅ On l'a refaite !</button>
       <button class="btn ghost" data-act="courses" data-v="${esc(id)}">🛒 Courses</button>
       <button class="btn ghost" data-act="share" data-v="${esc(id)}">📤 Partager</button>
+      ${r.link && safeUrl(r.link) ? `<a class="btn ghost" href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(safeUrl(r.link)))}</a>` : ""}
     </div>
     <div class="cols">
       <div>
@@ -820,6 +821,8 @@ function pageEdit(id){
       <div class="hint">Un ingrédient par ligne : quantité, unité, puis nom. Les quantités s'adaptent au nombre de personnes.</div></div>
     <div class="field"><label>Étapes</label><textarea class="in" id="f-steps" style="min-height:180px" placeholder="Une étape par ligne">${esc((draft.steps||[]).join("\n"))}</textarea></div>
     <div class="field"><label>Nos astuces et notes</label><textarea class="in" id="f-notes" placeholder="Ce qu'on changerait, avec quoi la servir…">${esc(draft.notes)}</textarea></div>
+    <div class="field"><label>Lien de la recette</label><input class="in" id="f-link" type="url" inputmode="url" autocapitalize="off" placeholder="https://…" value="${esc(draft.link || "")}">
+      <div class="hint">Le site, la vidéo ou le post d'où vient la recette, pour retrouver les infos.</div></div>
     <button class="btn wide" data-act="save">Enregistrer la recette</button>
     ${!isNew ? `<button class="btn danger wide" data-act="delete" data-v="${esc(draft.id)}">Supprimer la recette</button>` : ""}
   </div>`;
@@ -834,6 +837,7 @@ function readDraft(){
     draft.ingredients = v("f-ing").split("\n").map(parseIngredient).filter(Boolean);
     draft.steps = v("f-steps").split("\n").map(s => s.trim()).filter(Boolean);
     draft.notes = v("f-notes").trim();
+    { const lk = (v("f-link") || "").trim(); draft.link = lk ? safeUrl(lk) : ""; }
   }
 }
 function allIngredients(){
@@ -1138,7 +1142,7 @@ function recipeText(r){
   const sv = S.servings[r.id] || r.servings || 2, f = sv / (r.servings || sv);
   const ings = (r.ingredients||[]).map(i => { const l = ingLine(i, f); return "• " + (l.q ? l.q + " " : "") + l.n; }).join("\n");
   const steps = (r.steps||[]).map((x, k) => `${k+1}. ${x}`).join("\n");
-  return `${r.emoji || "🍽"} ${r.title}\nPour ${sv} pers.${r.time ? " · " + r.time + " min" : ""}\n\nIngrédients :\n${ings}\n\nÉtapes :\n${steps}${r.notes ? "\n\n💡 " + r.notes : ""}\n\nPartagé depuis Popote 🍲`;
+  return `${r.emoji || "🍽"} ${r.title}\nPour ${sv} pers.${r.time ? " · " + r.time + " min" : ""}\n\nIngrédients :\n${ings}\n\nÉtapes :\n${steps}${r.notes ? "\n\n💡 " + r.notes : ""}${r.link ? "\n\n🔗 " + r.link : ""}\n\nPartagé depuis Popote 🍲`;
 }
 async function copyText(t, msg){ try { await navigator.clipboard.writeText(t); toast(msg || "Copié 📋"); } catch(e){ promptCopy(t); } }
 function promptCopy(t){ const m = openModal(`<h2>Copier</h2><textarea class="in" style="min-height:240px" readonly>${esc(t)}</textarea><button class="btn wide" data-act="close" style="margin-top:12px">Fermer</button>`); const ta = m.querySelector("textarea"); ta.focus(); ta.select(); }
@@ -1193,7 +1197,9 @@ function shortcutHelp(){
 /* ======================= Ajout rapide ======================= */
 function parseRecipeText(raw){
   let lines = raw.replace(/\r/g, "").split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const out = {title:"", servings:null, time:null, ingredients:[], steps:[]};
+  const out = {title:"", servings:null, time:null, ingredients:[], steps:[], link:""};
+  const um = raw.match(/https?:\/\/[^\s<>"]+/i); if (um) out.link = um[0];
+  lines = lines.map(l => l.replace(/https?:\/\/[^\s<>"]+/gi, "").replace(/^(lien|source|url)\s*:?\s*$/i, "").trim()).filter(Boolean);
   const all = lines.join(" ");
   const sv = all.match(/(\d{1,2})\s*(?:personnes?|pers\.?|parts?|portions?)\b/i); if (sv) out.servings = +sv[1];
   const tp = all.match(/pr[ée]paration\s*:?\s*(\d+)\s*(min|h)/i) || all.match(/temps total\s*:?\s*(\d+)\s*(min|h)/i);
@@ -1218,6 +1224,8 @@ function parseRecipeText(raw){
     let l = ingL[k];
     if (/^\(.*\)$/.test(l) || meta(l) || isStepH(l)) continue;
     if (qOnly.test(l) && ingL[k+1] && !qOnly.test(ingL[k+1])){ l = l + " " + ingL[k+1]; k++; }
+    const nq = l.match(/^[-•*·]?\s*([^:\d][^:]*?)\s*:\s*((?:\d+(?:[.,]\d+)?|[½¼¾]).*)$/);
+    if (nq) l = nq[2] + " " + nq[1];
     merged.push(l.replace(/\s*\((environ|facultatif)\)\s*/i, " ").trim());
   }
   out.ingredients = merged.map(parseIngredient).filter(Boolean);
@@ -1235,6 +1243,8 @@ function parseRecipeText(raw){
   out.title = (head.find(l => !meta(l) && l.length >= 3 && l.length <= 80 && !/^(recette|accueil|menu)$/i.test(l)) || "").replace(/^recette\s*(de|du|des)?\s*:?\s*/i, "");
   return out;
 }
+function safeUrl(u){ try { const x = new URL(/^https?:\/\//i.test(u) ? u : "https://" + u); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch(e){ return ""; } }
+function domainOf(u){ try { return new URL(u).hostname.replace(/^www\./, ""); } catch(e){ return "lien"; } }
 function applyParsed(p){
   readDraft();
   if (p.title && !draft.title) draft.title = p.title;
@@ -1242,6 +1252,7 @@ function applyParsed(p){
   if (p.time) draft.time = p.time;
   if (p.ingredients.length) draft.ingredients = p.ingredients;
   if (p.steps.length) draft.steps = p.steps;
+  if (p.link && !draft.link) draft.link = p.link;
   redrawEdit();
   toast(p.ingredients.length || p.steps.length ? "Formulaire rempli, vérifie avant d'enregistrer ✨" : "Je n'ai rien trouvé de lisible 🤔");
 }
@@ -1259,7 +1270,7 @@ async function ocrImage(file, onp){
   return res.data.text;
 }
 function pasteSheet(){
-  const m = openModal(`<h2>📋 Coller une recette</h2><div class="muted" style="font-weight:600;margin-top:-8px">Copie le texte depuis un site, un mail ou une note, puis colle-le ici.</div>
+  const m = openModal(`<h2>📋 Coller une recette</h2><div class="muted" style="font-weight:600;margin-top:-8px">Copie le texte depuis un site, un mail ou une note, puis colle-le ici. Ajoute le lien du site si tu l'as : il sera enregistré avec la recette.</div>
     <textarea class="in" id="pt" style="min-height:260px;margin-top:12px" placeholder="Titre&#10;Ingrédients&#10;…&#10;Préparation&#10;…"></textarea>
     <button class="btn wide" id="pgo" style="margin-top:12px">✨ Remplir le formulaire</button>`);
   setTimeout(() => m.querySelector("#pt").focus(), 50);
