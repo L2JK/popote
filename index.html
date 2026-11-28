@@ -432,8 +432,9 @@ function parseIngredient(line){
     if (re.test(rest)){ u = un; rest = rest.slice(un.length).trim(); break; }
   }
   rest = rest.replace(/^(de |d')/i, "").trim();
-  return {q, u, n: rest || line};
+  return {q, u, n: tidyName(rest || line)};
 }
+function tidyName(n){ return String(n).replace(/^([A-ZÀ-ÖØ-ÞŒ])(?=[a-zà-öø-ÿœ'’]*(?:[\s,(]|$))/, c => c.toLowerCase()); }
 const FR = {0.25:"¼",0.5:"½",0.75:"¾"};
 function fmtQty(q, u){
   if (q == null) return "";
@@ -446,7 +447,7 @@ function fmtQty(q, u){
 }
 function ingLine(i, factor=1){
   const q = i.q != null ? i.q*factor : null;
-  return {q: fmtQty(q, i.u) + (i.u ? " " + i.u : ""), n: i.n};
+  return {q: fmtQty(q, i.u) + (i.u ? " " + i.u : ""), n: tidyName(i.n)};
 }
 function ingToText(list){ return (list||[]).map(i => [i.q != null ? String(+i.q.toFixed(2)).replace(".", ",") : "", i.u, i.n].filter(Boolean).join(" ")).join("\n"); }
 function stars(n){ n = n||0; return "★".repeat(n) + '<span style="opacity:.25">' + "★".repeat(5-n) + "</span>"; }
@@ -845,7 +846,7 @@ function readDraft(){
 }
 function allIngredients(){
   const m = new Map();
-  S.recipes.forEach(r => (r.ingredients||[]).forEach(i => { const k = key(i.n); if (!m.has(k)) m.set(k, {k, n: i.n, c: 0}); m.get(k).c++; }));
+  S.recipes.forEach(r => (r.ingredients||[]).forEach(i => { const k = key(i.n); if (!m.has(k)) m.set(k, {k, n: tidyName(i.n), c: 0}); m.get(k).c++; }));
   const keys = [...m.keys()];
   return [...m.values()].filter(x => !keys.some(k => k !== x.k && x.k.startsWith(k + " "))).sort((a,b) => b.c - a.c || a.n.localeCompare(b.n, "fr"));
 }
@@ -867,7 +868,7 @@ function pageFrigo(){
   const resCard = x => `<a class="rc" href="#/recette/${esc(x.r.id)}" style="display:flex;align-items:center;gap:14px;padding:12px">
       <div class="thumb" style="--g:${typeOf(x.r.type).g};--gl:${typeOf(x.r.type).gl};width:72px;height:72px;aspect-ratio:auto;border-radius:18px;flex:none">${x.r.photo ? `<img src="${esc(x.r.photo)}" alt="">` : `<span class="em" style="font-size:36px">${esc(x.r.emoji || typeOf(x.r.type).emoji)}</span>`}</div>
       <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4>
-        ${x.miss.length ? `<div class="miss">Il manque : ${x.miss.map(i => esc(i.n)).join(", ")}</div>` : `<div class="miss" style="color:var(--basil)">Tout est là, c'est parti !</div>`}
+        ${x.miss.length ? `<div class="miss">Il manque : ${x.miss.map(i => esc(tidyName(i.n))).join(", ")}</div>` : `<div class="miss" style="color:var(--basil)">Tout est là, c'est parti !</div>`}
         <div class="pbar"><i style="width:${Math.round(x.pct*100)}%"></i></div></div>
       ${x.miss.length ? `<button class="iconbtn" data-act="courses-miss" data-v="${esc(x.r.id)}" data-miss="${esc(JSON.stringify(x.miss.map(i => i.n)))}" aria-label="Ajouter aux courses">🛒</button>` : ""}</a>`;
   return topbar() + `
