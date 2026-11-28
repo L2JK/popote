@@ -353,7 +353,7 @@ const TAGS = [
   {id:"Gourmand",e:"😋"},{id:"Réconfort",e:"🧣"},{id:"Anniversaire",e:"🎂"},{id:"Pour recevoir",e:"🥂"},{id:"Batch cooking",e:"📦"}
 ];
 const EMOJIS = ["🍝","🍲","🥘","🍛","🍜","🥗","🍕","🌮","🍔","🥙","🍣","🍱","🥟","🍗","🐟","🥩","🥚","🧀","🥖","🥐","🥞","🧇","🍰","🎂","🍮","🍪","🍫","🍩","🥧","🍨","🍓","🍋","🥑","🍄","🥕","🫒","🍹","🍵","☕","🍷"];
-const UNITS = ["kg","g","mg","l","cl","ml","dl","c.à.s","c.à.c","cuillère à soupe","cuillères à soupe","cuillère à café","cuillères à café","pincée","pincées","gousse","gousses","boîte","boîtes","sachet","sachets","tranche","tranches","botte","bottes","brin","brins","feuille","feuilles","pot","pots","verre","verres","tasse","tasses","noix","filet","pavé","pavés"];
+const UNITS = ["kg","g","mg","l","cl","ml","dl","c.à.s","c.à.c","cuillère à soupe","cuillères à soupe","cuillère à café","cuillères à café","pincée","pincées","gousse","gousses","boîte","boîtes","sachet","sachets","tranche","tranches","botte","bottes","brin","brins","feuille","feuilles","pot","pots","verre","verres","tasse","tasses","noix","filet","pavé","pavés","noisette","noisettes"];
 const OCC_EMOJIS = ["🎂","🎄","💝","🥂","🎉","🐣","🎃","☀️","🏡","⭐"];
 const SEASONS = [{id:"printemps",label:"Printemps",e:"🌸"},{id:"ete",label:"Été",e:"☀️"},{id:"automne",label:"Automne",e:"🍂"},{id:"hiver",label:"Hiver",e:"❄️"}];
 const seasonNow = () => { const m = new Date().getMonth() + 1; return m >= 3 && m <= 5 ? "printemps" : m >= 6 && m <= 8 ? "ete" : m >= 9 && m <= 11 ? "automne" : "hiver"; };
@@ -762,7 +762,7 @@ function pageRecipe(id){
     <div class="row" style="gap:6px;margin-bottom:10px"><span class="tag tag-type">${t.emoji} ${t.label.replace(/s$/,"")}</span>${(r.tags||[]).filter(x => x !== "Favorite").map(x => `<span class="tag">${(TAGS.find(y => y.id === x)||{}).e || ""} ${esc(x)}</span>`).join("")}${(r.seasons||[]).map(x => `<span class="tag">${seasonOf(x).e || ""} ${esc(seasonOf(x).label || x)}</span>`).join("")}</div>
     <h1>${esc(r.title)}</h1>
     <div class="facts">
-      ${r.time ? `<div class="fact"><span class="i">⏱</span><div><b>${esc(r.time)} min</b><small>préparation</small></div></div>` : ""}
+      ${r.time ? `<div class="fact"><span class="i">⏱</span><div><b>${esc(r.time)} min</b><small>au total</small></div></div>` : ""}
       <div class="fact"><span class="i">🔁</span><div><b>${r.cooked || 0} fois</b><small>${r.lastCooked ? "dernière : " + new Date(r.lastCooked).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}) : "cuisinée"}</small></div></div>
       ${occ.map(o => `<div class="fact"><span class="i">${esc(o.emoji || "🎂")}</span><div><b>${o.day} ${MONTHS[o.month-1]}</b><small>${esc(o.title)}</small></div></div>`).join("")}
     </div>
@@ -808,13 +808,15 @@ function pageEdit(id){
         ${draft.photo ? `<button class="btn ghost sm" data-act="nophoto">Retirer la photo</button>` : ""}
       </div></div>
     ${!draft.photo ? `<div class="field"><label>Ou un emoji</label><div class="emojis">${EMOJIS.map(e => `<button type="button" class="${draft.emoji === e ? "on" : ""}" data-act="emoji" data-v="${e}">${e}</button>`).join("")}</div></div>` : ""}
+    <div class="field"><label>Ou le lien d'une image</label><input class="in" id="f-photourl" type="url" inputmode="url" autocapitalize="off" placeholder="https://…/photo.jpg" value="${esc(draft.photo && !String(draft.photo).startsWith("data:") ? draft.photo : "")}">
+      <div class="hint">Sur un site de recettes, appuie longuement sur la photo puis « Copier le lien de l'image ».</div></div>
     <div class="field"><label>Nom de la recette</label><input class="in" id="f-title" value="${esc(draft.title)}" placeholder="Ex. Lasagnes de Mamie"></div>
     <div class="field"><label>Catégorie</label><div class="chips wrap-c">${TYPES.map(x => `<button type="button" class="chip ${draft.type === x.id ? "on" : ""}" data-act="ftype" data-v="${x.id}">${x.emoji} ${x.label.replace(/s$/,"")}</button>`).join("")}</div></div>
     <div class="field"><label>Étiquettes</label><div class="chips wrap-c">${TAGS.map(x => `<button type="button" class="chip acc ${draft.tags.includes(x.id) ? "on" : ""}" data-act="ftag" data-v="${x.id}">${x.e} ${x.id}</button>`).join("")}</div></div>
     <div class="field"><label>Saison</label><div class="chips wrap-c">${SEASONS.map(x => `<button type="button" class="chip acc ${(draft.seasons||[]).includes(x.id) ? "on" : ""}" data-act="fseason" data-v="${x.id}">${x.e} ${x.label}</button>`).join("")}</div>
       <div class="hint">Rien de coché : la recette se fait toute l'année.</div></div>
     <div class="two">
-      <div class="field"><label>Temps (min)</label><input class="in" id="f-time" type="number" inputmode="numeric" min="0" value="${esc(draft.time)}"></div>
+      <div class="field"><label>Temps total (min)</label><input class="in" id="f-time" type="number" inputmode="numeric" min="0" value="${esc(draft.time)}"></div>
       <div class="field"><label>Pour combien</label><input class="in" id="f-serv" type="number" inputmode="numeric" min="1" value="${esc(draft.servings)}"></div>
     </div>
     <div class="field"><label>Ingrédients</label><textarea class="in" id="f-ing" placeholder="Un par ligne, ex.&#10;500 g mascarpone&#10;4 oeufs&#10;2 c.à.s cacao">${esc(ingToText(draft.ingredients))}</textarea>
@@ -832,6 +834,7 @@ function readDraft(){
   const v = id => { const el = document.getElementById(id); return el ? el.value : null; };
   if (v("f-title") != null){
     draft.title = v("f-title").trim();
+    { const pu = (v("f-photourl") || "").trim(); if (pu) draft.photo = safeUrl(pu); else if (draft.photo && !String(draft.photo).startsWith("data:")) draft.photo = ""; }
     draft.time = parseInt(v("f-time")) || "";
     draft.servings = parseInt(v("f-serv")) || 2;
     draft.ingredients = v("f-ing").split("\n").map(parseIngredient).filter(Boolean);
@@ -1202,8 +1205,9 @@ function parseRecipeText(raw){
   lines = lines.map(l => l.replace(/https?:\/\/[^\s<>"]+/gi, "").replace(/^(lien|source|url)\s*:?\s*$/i, "").trim()).filter(Boolean);
   const all = lines.join(" ");
   const sv = all.match(/(\d{1,2})\s*(?:personnes?|pers\.?|parts?|portions?)\b/i); if (sv) out.servings = +sv[1];
-  const tp = all.match(/pr[ée]paration\s*:?\s*(\d+)\s*(min|h)/i) || all.match(/temps total\s*:?\s*(\d+)\s*(min|h)/i);
-  if (tp) out.time = /h/i.test(tp[2]) ? +tp[1]*60 : +tp[1];
+  const tm = re => { const m = all.match(re); return m ? (/h/i.test(m[2]) ? +m[1]*60 : +m[1]) : 0; };
+  const tTot = tm(/temps total\s*:?\s*(\d+)\s*(min|h)/i), tPrep = tm(/pr[ée]paration\s*:?\s*(\d+)\s*(min|h)/i), tCook = tm(/cuisson\s*:?\s*(\d+)\s*(min|h)/i), tRest = tm(/repos\s*:?\s*(\d+)\s*(min|h)/i);
+  if (tTot || tPrep || tCook) out.time = tTot || (tPrep + tCook + tRest);
   const isIngH = l => /^ingr[ée]dients?\b/i.test(l);
   const isStepH = l => /^(pr[ée]paration|[ée]tapes?|instructions?|m[ée]thode|r[ée]alisation)\s*:?\s*$/i.test(l);
   const meta = l => l.length < 60 && /^[*•\-\s]*(temps|pr[ée]paration|cuisson|repos|difficult|co[uû]t|budget|portions?|nombre|pour \d|\d+\s*(personnes|pers))/i.test(l) && /\d|:|-/.test(l);
@@ -1214,7 +1218,7 @@ function parseRecipeText(raw){
   if (iI >= 0){
     head = lines.slice(0, iI);
     if (iS > iI){ ingL = lines.slice(iI+1, iS); stepL = lines.slice(iS+1); }
-    else { let inSteps = false; lines.slice(iI+1).forEach((l, k, arr) => { if (!inSteps && (looksIng(l) || qOnly.test(l) || (k > 0 && qOnly.test(arr[k-1])) || l.length < 40)) ingL.push(l); else { inSteps = true; stepL.push(l); } }); }
+    else { let inSteps = false; lines.slice(iI+1).forEach((l, k, arr) => { if (!inSteps && !/^(\d+\s*[.)]\s|[ée]tape\s*\d)/i.test(l) && (looksIng(l) || qOnly.test(l) || (k > 0 && qOnly.test(arr[k-1])) || l.length < 40)) ingL.push(l); else { inSteps = true; stepL.push(l); } }); }
   } else {
     lines.forEach(l => { if (looksIng(l) || qOnly.test(l)) ingL.push(l); else if (l.length > 25 || /^([ée]tape|\d+\s*[.)])/i.test(l)) stepL.push(l); else head.push(l); });
   }
