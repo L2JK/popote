@@ -499,10 +499,11 @@ const I = {
 /* ======================= État ======================= */
 const S = {
   user: null, ready: false,
-  recipes: [], occasions: [], pantry: {staples: DEFAULT_STAPLES}, logins: [], have: loadHave(), ideas: null, ideaCache: {},
+  recipes: [], occasions: [], pantry: {staples: DEFAULT_STAPLES}, logins: [], have: loadHave(), ideas: null, ideaCache: {}, plan: [], inspireSeed: 0, inspireWeb: null,
   q: "", fType: "", fTags: [], fSeason: "", servings: {}, checked: {}, frigoQ: "",
   lastSignIn: null
 };
+S.plan = loadPlan();
 let backend = null;
 
 /* ======================= Backend : démo (localStorage) ======================= */
@@ -848,30 +849,30 @@ function readDraft(){
 }
 function allIngredients(){
   const m = new Map();
-  S.recipes.forEach(r => (r.ingredients||[]).forEach(i => { const k = key(i.n); if (!m.has(k)) m.set(k, {k, n: tidyName(i.n), c: 0}); m.get(k).c++; }));
+  S.recipes.forEach(r => (r.ingredients||[]).forEach(i => { const k = canon(i.n); if (!k) return; const n = k === "boeuf hache" ? "bœuf haché" : cleanName(i.n); if (!m.has(k)) m.set(k, {k, n, c: 0}); const e = m.get(k); if (n.length < e.n.length) e.n = n; e.c++; }));
   const keys = [...m.keys()];
   return [...m.values()].filter(x => !keys.some(k => k !== x.k && x.k.startsWith(k + " "))).sort((a,b) => b.c - a.c || a.n.localeCompare(b.n, "fr"));
 }
 function pageFrigo(){
   const have = new Set(S.have);
   const staples = new Set((S.pantry.staples || DEFAULT_STAPLES).map(key));
-  const isStaple = k => staples.has(k) || (w => w.length > 0 && w.every(x => staples.has(x)))(k.split(" ").filter(x => !["et","ou","du","moulin","de"].includes(x)));
+  const isStaple = isStapleKey;
   const all = allIngredients();
   const nameOf = k => (all.find(x => x.k === k) || {n: k}).n;
   const scored = S.recipes.map(r => {
-    const need = (r.ingredients||[]).filter(i => !isStaple(key(i.n)));
-    const ok = need.filter(i => { const k = key(i.n); return have.has(k) || [...have].some(h => k.includes(h) || h.includes(k)); });
+    const need = (r.ingredients||[]).filter(i => !isStaple(canon(i.n)));
+    const ok = need.filter(i => { const k = canon(i.n); return have.has(k) || [...have].some(h => keyMatch(k, h)); });
     const miss = need.filter(i => !ok.includes(i));
     return {r, pct: need.length ? ok.length / need.length : 1, miss};
   });
   const ready = scored.filter(x => x.miss.length === 0 && have.size);
   const almost = scored.filter(x => x.miss.length > 0 && x.miss.length <= 2 && x.pct >= .5).sort((a,b) => a.miss.length - b.miss.length);
-  const q = key(S.frigoQ);
+  const q = canon(S.frigoQ);
   const sugg = all.filter(x => !have.has(x.k) && !isStaple(x.k) && (!q || x.k.includes(q))).slice(0, q ? 20 : 24);
   const resCard = x => `<a class="rc" href="#/recette/${esc(x.r.id)}" style="display:flex;align-items:center;gap:14px;padding:12px">
       <div class="thumb" style="--g:${typeOf(x.r.type).g};--gl:${typeOf(x.r.type).gl};width:72px;height:72px;aspect-ratio:auto;border-radius:18px;flex:none">${x.r.photo ? `<img src="${esc(x.r.photo)}" alt="">` : `<span class="em" style="font-size:36px">${esc(x.r.emoji || typeOf(x.r.type).emoji)}</span>`}</div>
       <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4>
-        ${x.miss.length ? `<div class="miss">Il manque : ${x.miss.map(i => esc(tidyName(i.n))).join(", ")}</div>` : `<div class="miss" style="color:var(--basil)">Tout est là, c'est parti !</div>`}
+        ${x.miss.length ? `<div class="miss">Il manque : ${x.miss.map(i => esc(cleanName(i.n))).join(", ")}</div>` : `<div class="miss" style="color:var(--basil)">Tout est là, c'est parti !</div>`}
         <div class="pbar"><i style="width:${Math.round(x.pct*100)}%"></i></div></div>
       ${x.miss.length ? `<button class="iconbtn" data-act="courses-miss" data-v="${esc(x.r.id)}" data-miss="${esc(JSON.stringify(x.miss.map(i => i.n)))}" aria-label="Ajouter aux courses">🛒</button>` : ""}</a>`;
   return topbar() + `
@@ -884,8 +885,9 @@ function pageFrigo(){
     <div class="chips wrap-c">${sugg.map(x => `<button class="chip" data-act="have" data-v="${esc(x.k)}">+ ${esc(x.n)}</button>`).join("")}
       ${q && !all.some(x => x.k === q) ? `<button class="chip ok" data-act="have" data-v="${esc(q)}">+ ${esc(S.frigoQ)}</button>` : ""}</div>
     <div class="sec"><h2>🍳 On peut faire</h2></div>
-    ${ready.length ? `<div class="stack">${ready.map(resCard).join("")}</div>` : `<div class="card muted" style="font-weight:600">${have.size ? "Rien de complet pour l'instant. Regardez juste en dessous !" : "Ajoutez quelques ingrédients pour voir les idées 👆"}</div>`}
+    ${ready.length ? `<div class="stack">${ready.map(resCard).join("")}</div>` : `<div class="card muted" style="font-weight:600">${have.size ? "Rien de complet pour l'instant. Regardez juste en dessous !" : "Ajoutez quelques ingrédients pour voir les idées 👆, ou inspirez-vous juste en dessous pour les courses."}</div>`}
     ${almost.length ? `<div class="sec"><h2>🛒 Presque !</h2></div><div class="stack">${almost.map(resCard).join("")}</div>` : ""}
+    ${have.size ? planBar() : inspireBlock()}
     ${have.size && ready.length < 3 ? ideasBlock([...have].filter(k => !isStaple(k)).map(k => nameOf(k).replace(/\s*\([^)]*\)/g, ""))) : ""}
     <div class="sec"><h2 style="font-size:18px">🧂 Toujours dans le placard</h2></div>
     <p class="muted" style="margin:-6px 0 10px;font-weight:600;font-size:14px">Ces basiques sont ignorés dans le calcul.</p>
@@ -999,6 +1001,7 @@ function pageIdea(id){
     <p class="muted" style="font-weight:600;margin:6px 0 0">Recette en anglais, portions indicatives (souvent 4). Une fois ajoutée, vous pourrez tout modifier.</p>
     <div class="row" style="margin:18px 0 6px">
       <button class="btn" data-act="addidea" data-v="${esc(id)}">😋 On a aimé : ajouter à Popote</button>
+      <button class="btn ghost" data-act="plan" data-v="idea:${esc(id)}">${S.plan.includes("idea:" + id) ? "✓ Dans les courses" : "🛒 Ajouter aux courses"}</button>
       ${src ? `<a class="btn ghost" href="https://translate.google.com/translate?sl=en&tl=fr&u=${encodeURIComponent(src)}" target="_blank" rel="noopener noreferrer">🇫🇷 Voir en français</a><a class="btn ghost" href="${esc(src)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(src))}</a>` : ""}
       ${yt ? `<a class="btn ghost" href="${esc(yt)}" target="_blank" rel="noopener noreferrer">▶️ Vidéo</a>` : ""}
     </div>
@@ -1026,6 +1029,88 @@ async function addIdea(id){
   try { await backend.saveRecipe(r); } catch(err){ toast("Erreur : " + err.message); return; }
   track("add_idea", {recipe: r.title});
   toast("Ajoutée à vos recettes 🎉"); location.replace("#/recette/" + encodeURIComponent(r.id));
+}
+/* ======================= Ingrédients : variantes regroupées ======================= */
+function cleanName(n){
+  let s = String(n || "").replace(/\s*\([^)]*\)/g, "").trim();
+  s = s.split(/\s+\/\s+|\s+ou\s+/i)[0].trim();
+  for (let i = 0; i < 2; i++) s = s.replace(/^(pots?|tranches?|pinc[ée]es?|sachets?|bo[iî]tes?|bottes?|brins?|t[eê]tes?|gousses?|m[ée]lange)\s+(de\s+|d['’]\s*)?/i, "").replace(/^d['’]\s*/i, "");
+  s = s.replace(/\s+(non sal[ée]e?s?|avec peau|en sachet|fra[iî]che?s?|frais)$/i, "").replace(/\s+/g, " ").trim();
+  return tidyName(s || n);
+}
+const ING_SYN = [[/^(blanc|filet|cuisse|haut de cuisse|aiguillette)s? de poulet$/, "poulet"], [/^viande hachee (au|de) boeuf.*$|^boeuf hache.*$|^steak hache.*$/, "boeuf hache"], [/^bouillon cube /, "bouillon de "], [/^epice /, "epices "]];
+function canon(n){ let k = key(cleanName(n)); for (const [re, r] of ING_SYN) k = k.replace(re, r); return k; }
+function isStapleKey(k){ const st = new Set((S.pantry.staples || DEFAULT_STAPLES).map(key)); return st.has(k) || (w => w.length > 0 && w.every(x => st.has(x)))(k.split(" ").filter(x => !["et","ou","du","moulin","de"].includes(x))); }
+// Correspondance par mots entiers : « œuf » ne doit pas valider « bœuf haché ».
+function keyMatch(k, h){ const kw = k.split(" "), hw = h.split(" "); return hw.every(w => kw.includes(w)) || kw.every(w => hw.includes(w)); }
+
+/* ======================= Inspiration pour les courses ======================= */
+function loadPlan(){ try { const o = JSON.parse(localStorage.getItem("popote:plan") || "null"); if (o && Date.now() - o.t < 10*864e5){ Object.assign(S.ideaCache, o.ideas || {}); return o.plan || []; } } catch(e){} return []; }
+function savePlan(){ try { const ideas = {}; S.plan.filter(x => x.startsWith("idea:")).forEach(x => { const m = S.ideaCache[x.slice(5)]; if (m) ideas[m.idMeal] = m; }); localStorage.setItem("popote:plan", JSON.stringify({t: Date.now(), plan: S.plan, ideas})); } catch(e){} }
+function togglePlan(id){ S.plan = S.plan.includes(id) ? S.plan.filter(x => x !== id) : [...S.plan, id]; savePlan(); toast(S.plan.includes(id) ? "Ajoutée à la liste de courses 🛒" : "Retirée de la liste"); }
+function planItems(){
+  const m = new Map();
+  const push = (n, q, u) => { const k = canon(n); const e = m.get(k) || {n: cleanName(n), parts: {}, any: false}; if (q != null) e.parts[u || ""] = (e.parts[u || ""] || 0) + q; else e.any = true; m.set(k, e); };
+  S.plan.forEach(id => {
+    if (id.startsWith("idea:")){ const mm = S.ideaCache[id.slice(5)]; if (mm) mealIngs(mm).forEach(g => { const p = parseIngredient((enMeasure(g.me) + " " + g.n).trim()); if (p) push(p.n, p.q, p.u); }); return; }
+    const r = S.recipes.find(x => x.id === id); if (r) (r.ingredients || []).forEach(i => push(i.n, i.q, i.u));
+  });
+  return [...m.values()].map(e => ({n: e.n, qs: Object.entries(e.parts).map(([u, q]) => (fmtQty(q, u) + (u ? " " + u : "")).trim()).join(" + ")}));
+}
+function inspirePicks(){
+  const day = 864e5, now = seasonNow();
+  let s = ((S.inspireSeed || 0) * 7919 + Math.floor(Date.now() / day)) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const areaOf = r => (AREA_KW.find(([re]) => re.test(key(r.title))) || [])[1] || "";
+  const protOf = r => ((r.ingredients || []).map(i => toEn(canon(i.n))).find(x => x && !x.base) || {}).en || "";
+  const scored = S.recipes.filter(r => !r.type || r.type === "plat").map(r => {
+    const since = r.lastCooked ? (Date.now() - r.lastCooked) / day : 45;
+    const seas = (r.seasons || []).length ? ((r.seasons || []).includes(now) ? 1.5 : -4) : 0;
+    return {r, area: areaOf(r), prot: protOf(r), since, s: Math.min(since, 60) / 20 + ((r.tags || []).includes("Favorite") ? 2 : 0) + (r.rating || 0) * .4 + seas + rnd() * 3};
+  }).sort((a, b) => b.s - a.s);
+  const out = [];
+  for (const x of scored){ if (out.length >= 6) break; if (out.some(o => (o.area && o.area === x.area) || (o.prot && o.prot === x.prot))) continue; out.push(x); }
+  for (const x of scored){ if (out.length >= 6) break; if (!out.includes(x)) out.push(x); }
+  return out;
+}
+const inspireAreas = () => Object.entries(areaPrefs()).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+const inspireSig = () => (S.inspireSeed || 0) + "|" + inspireAreas().join(",");
+async function loadInspireWeb(){
+  const areas = inspireAreas(), sig = inspireSig();
+  if (S.inspireWeb && S.inspireWeb.sig === sig) return;
+  S.inspireWeb = {sig, list: [], loading: true};
+  const known = new Set(S.recipes.map(r => key(r.title)));
+  const alias = a => [a, ...Object.keys(AREA_NORM).filter(k => AREA_NORM[k] === a)];
+  try {
+    const lists = await Promise.all(areas.map(a => Promise.all(alias(a).map(x => fetch(MEALDB + "filter.php?a=" + encodeURIComponent(x)).then(r => r.json()).then(j => j.meals || []).catch(() => []))).then(ls => ls.flat().map(m => ({...m, area: a})))));
+    let seed = (S.inspireSeed || 0) * 31 + Math.floor(Date.now() / 864e5); const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    const list = []; lists.forEach(l => { const c = l.filter(m => !known.has(key(m.strMeal))); for (let i = 0; i < 1 + (list.length < 2 ? 1 : 0) && c.length; i++){ list.push(c.splice(Math.floor(rnd() * c.length), 1)[0]); } });
+    S.inspireWeb = {sig, list: list.slice(0, 3)};
+  } catch(e){ S.inspireWeb = {sig, list: []}; }
+}
+function planBar(){
+  if (!S.plan.length) return "";
+  const n = S.plan.length;
+  return `<div class="card" style="display:flex;align-items:center;gap:10px;margin:14px 0;padding:12px 14px"><b style="flex:1">🛒 ${n} recette${n > 1 ? "s" : ""} pour les courses</b>
+    <button class="btn sm" data-act="plan-courses">Voir la liste</button><button class="btn ghost sm" data-act="plan-clear">Vider</button></div>`;
+}
+function inspireBlock(){
+  const picks = inspirePicks();
+  if (!S.inspireWeb || S.inspireWeb.sig !== inspireSig()) setTimeout(() => loadInspireWeb().then(() => { if (location.hash.startsWith("#/frigo")) render(); }), 0);
+  const now = seasonNow();
+  const why = x => [x.r.time ? "⏱ " + x.r.time + " min" : "", (x.r.tags || []).includes("Favorite") ? "❤️ favorite" : "", (x.r.seasons || []).includes(now) ? seasonOf(now).e + " de saison" : "", x.r.lastCooked && x.since > 21 ? "pas faite depuis " + Math.round(x.since / 7) + " sem." : ""].filter(Boolean).join(" · ");
+  const tog = id => `<button class="iconbtn" data-act="plan" data-v="${esc(id)}" aria-label="Ajouter aux courses" style="${S.plan.includes(id) ? "background:var(--basil);color:#fff" : ""}">${S.plan.includes(id) ? "✓" : "＋"}</button>`;
+  const card = x => `<a class="rc" href="#/recette/${esc(x.r.id)}" style="display:flex;align-items:center;gap:14px;padding:12px">
+      <div class="thumb" style="--g:${typeOf(x.r.type).g};--gl:${typeOf(x.r.type).gl};width:64px;height:64px;aspect-ratio:auto;border-radius:16px;flex:none">${x.r.photo ? `<img src="${esc(x.r.photo)}" alt="">` : `<span class="em" style="font-size:32px">${esc(x.r.emoji || "🍝")}</span>`}</div>
+      <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4><div class="miss">${esc(why(x))}</div></div>${tog(x.r.id)}</a>`;
+  const web = S.inspireWeb && S.inspireWeb.list || [];
+  const wcard = m => `<a class="rc" href="#/idee/${esc(m.idMeal)}" style="display:flex;align-items:center;gap:14px;padding:12px">
+      <div class="thumb" style="width:64px;height:64px;aspect-ratio:auto;border-radius:16px;flex:none"><img src="${esc(m.strMealThumb)}/preview" alt="" loading="lazy" onerror="this.src='${esc(m.strMealThumb)}'"></div>
+      <div style="flex:1;min-width:0"><h4>${esc(m.strMeal)}</h4><div class="miss" style="color:var(--basil)">${esc(AREA_FR[m.area] || m.area)}${AREA_ADJ[m.area] ? " · vous aimez la cuisine " + AREA_ADJ[m.area] : ""}</div></div>${tog("idea:" + m.idMeal)}</a>`;
+  return `<div class="sec"><h2>🧺 En manque d'idées ?</h2><a href="#" data-act="reshuffle">Autres idées</a></div>
+    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Une sélection variée de vos recettes pour la semaine. Touchez ＋ sur celles qui vous tentent : on fait une seule liste de courses.</p>
+    <div class="stack">${picks.map(card).join("")}</div>
+    ${web.length ? `<div class="sec"><h2 style="font-size:18px">🌍 Et une nouveauté ?</h2></div><div class="stack">${web.map(wcard).join("")}</div>` : ""}
+    ${planBar()}`;
 }
 function pageRappels(){
   const list = S.occasions.map(o => ({...o, d: nextDate(o.day, o.month)})).sort((a,b) => a.d - b.d);
@@ -1116,7 +1201,7 @@ window.addEventListener("hashchange", () => {
 function bindInputs(){
   const q = $("#q"); if (q) q.oninput = e => { S.q = e.target.value; const list = filtered(); const res = $("#results"); if (res) res.innerHTML = list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<div class="empty"><div class="e">🔍</div><h3>Aucune recette trouvée</h3></div>`; const c = document.querySelector(".sec h2.muted"); if (c) c.textContent = list.length + " recette" + (list.length > 1 ? "s" : ""); };
   const fq = $("#fq"); if (fq) fq.oninput = e => { S.frigoQ = e.target.value; render(); };
-  const ff = $("#frigoForm"); if (ff) ff.onsubmit = e => { e.preventDefault(); const k = key(S.frigoQ); if (k){ const all = allIngredients(); const m = all.find(x => x.k.includes(k)); addHave(m ? m.k : k); S.frigoQ = ""; } };
+  const ff = $("#frigoForm"); if (ff) ff.onsubmit = e => { e.preventDefault(); const k = canon(S.frigoQ); if (k){ const all = allIngredients(); const m = all.find(x => x.k === k) || all.find(x => keyMatch(x.k, k)); addHave(m ? m.k : k); S.frigoQ = ""; } };
   document.querySelectorAll("[data-photo-for]").forEach(inp => inp.onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     const r = S.recipes.find(x => x.id === inp.dataset.photoFor); if (!r) return;
@@ -1176,6 +1261,10 @@ document.addEventListener("click", async e => {
     case "have": addHave(v); break;
     case "unhave": S.have = S.have.filter(x => x !== v); saveHave(); render(); break;
     case "clearhave": e.preventDefault(); S.have = []; S.frigoQ = ""; saveHave(); render(); break;
+    case "plan": e.preventDefault(); if (v.startsWith("idea:") && !S.ideaCache[v.slice(5)]){ try { const j = await (await fetch(MEALDB + "lookup.php?i=" + v.slice(5))).json(); if (j.meals) S.ideaCache[v.slice(5)] = j.meals[0]; } catch(err){} } togglePlan(v); render(); break;
+    case "plan-courses": e.preventDefault(); coursesSheet(planItems(), S.plan.length + " recette" + (S.plan.length > 1 ? "s" : "") + " de la semaine"); break;
+    case "plan-clear": e.preventDefault(); S.plan = []; savePlan(); render(); break;
+    case "reshuffle": e.preventDefault(); S.inspireSeed = (S.inspireSeed || 0) + 1; render(); break;
     case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
     case "unstaple": backend.savePantry({...S.pantry, staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
     case "addstaple": promptSheet("Toujours dans le placard", "Ex. vinaigre, farine…", val => { if (val) backend.savePantry({...S.pantry, staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), norm(val)])]}); }); break;
@@ -1302,7 +1391,7 @@ const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/
 function coursesSheet(items, title){
   const staples = new Set((S.pantry.staples || DEFAULT_STAPLES).map(key));
   const m = openModal(`<h2>🛒 Courses</h2><div class="muted" style="font-weight:600;margin-top:-8px">${esc(title)} · décoche ce que vous avez déjà</div>
-    <ul class="cl">${items.map((it, k) => `<li><input type="checkbox" id="cl${k}" ${staples.has(key(it.n)) ? "" : "checked"}><label for="cl${k}" style="flex:1">${esc(it.n)}</label><small>${esc(it.qs || "")}</small></li>`).join("")}</ul>
+    <ul class="cl">${items.map((it, k) => `<li><input type="checkbox" id="cl${k}" ${isStapleKey(canon(it.n)) ? "" : "checked"}><label for="cl${k}" style="flex:1">${esc(it.n)}</label><small>${esc(it.qs || "")}</small></li>`).join("")}</ul>
     <div class="stack" style="margin-top:16px">
       ${navigator.share ? `<button class="btn wide" id="clshare">📤 Envoyer vers Rappels (ou ailleurs)</button>` : ""}
       ${isIOS() ? `<button class="btn ghost wide" id="clsend">⚡ Un rappel par ingrédient (raccourci)</button>` : ""}
