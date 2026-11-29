@@ -1050,12 +1050,12 @@ function savePlan(){ try { const ideas = {}; S.plan.filter(x => x.startsWith("id
 function togglePlan(id){ S.plan = S.plan.includes(id) ? S.plan.filter(x => x !== id) : [...S.plan, id]; savePlan(); toast(S.plan.includes(id) ? "Ajoutée à la liste de courses 🛒" : "Retirée de la liste"); }
 function planItems(){
   const m = new Map();
-  const push = (n, q, u) => { const k = canon(n); const e = m.get(k) || {n: cleanName(n), parts: {}, any: false}; if (q != null) e.parts[u || ""] = (e.parts[u || ""] || 0) + q; else e.any = true; m.set(k, e); };
+  const push = (n, q, u) => { const k = canon(n); const e = m.get(k) || {n: cleanName(n), parts: {}, extra: []}; if (q != null) e.parts[u || ""] = (e.parts[u || ""] || 0) + q; else { const pm = String(n).match(/\(([^)]*)\)/); if (pm) e.extra.push(pm[1]); } m.set(k, e); };
   S.plan.forEach(id => {
     if (id.startsWith("idea:")){ const mm = S.ideaCache[id.slice(5)]; if (mm) mealIngs(mm).forEach(g => { const p = parseIngredient((enMeasure(g.me) + " " + g.n).trim()); if (p) push(p.n, p.q, p.u); }); return; }
     const r = S.recipes.find(x => x.id === id); if (r) (r.ingredients || []).forEach(i => push(i.n, i.q, i.u));
   });
-  return [...m.values()].map(e => ({n: e.n, qs: Object.entries(e.parts).map(([u, q]) => (fmtQty(q, u) + (u ? " " + u : "")).trim()).join(" + ")}));
+  return [...m.values()].map(e => ({n: e.n, qs: [...Object.entries(e.parts).map(([u, q]) => (fmtQty(q, u) + (u ? " " + u : "")).trim()), ...e.extra].join(" + ")}));
 }
 function inspirePicks(){
   const day = 864e5, now = seasonNow();
