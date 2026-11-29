@@ -977,14 +977,14 @@ function ideasBlock(names){
       <div class="thumb" style="width:72px;height:72px;aspect-ratio:auto;border-radius:18px;flex:none"><img src="${esc(x.m.strMealThumb)}/preview" alt="" loading="lazy" onerror="this.src='${esc(x.m.strMealThumb)}'"></div>
       <div style="flex:1;min-width:0"><h4>${esc(x.m.strMeal)}</h4>
         <div class="miss" style="color:var(--basil)">${esc(AREA_FR[x.m.strArea] || x.m.strArea || "")}${x.hits.length ? " · avec " + esc(x.hits.map(h => h.fr).join(", ")) : ""}</div>
-        ${x.missing ? `<div class="miss">${x.missing <= 2 ? "Il manque juste" : "À acheter"} : ${esc(x.missList.slice(0, 4).join(", "))}${x.missing > 4 ? " +" + (x.missing - 4) : ""}</div>` : `<div class="miss" style="color:var(--basil)">Rien à acheter (hors épices)</div>`}
+        ${x.missing ? `<div class="miss">À acheter : ${esc(x.missList.slice(0, 4).join(", "))}${x.missing > 4 ? " +" + (x.missing - 4) : ""}</div>` : `<div class="miss" style="color:var(--basil)">Rien à acheter (hors épices)</div>`}
         ${x.pref >= .3 && AREA_ADJ[x.m.strArea] ? `<div class="miss">Vous aimez la cuisine ${AREA_ADJ[x.m.strArea]}</div>` : ""}</div></a>`;
-  const now = st.list.filter(x => x.missing <= 2).slice(0, 4), shop = st.list.filter(x => x.missing > 2).slice(0, 4);
+  const now = st.list.filter(x => x.missing === 0).slice(0, 4), shop = st.list.filter(x => x.missing > 0).sort((a, b) => a.missing - b.missing || b.score - a.score).slice(0, 4);
   const intro = `<p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Recettes trouvées sur le web, en anglais, en privilégiant les cuisines de vos recettes. Si vous aimez, ajoutez-la à Popote en un geste.</p>`;
   return st.status === "loading" ? `<div class="sec"><h2>💡 Idées à tester</h2></div><div class="card muted" style="font-weight:600">On cherche des idées… 🔎</div>`
-    : `${now.length ? `<div class="sec"><h2>💡 À tester avec ce que vous avez</h2></div>${intro}<div class="stack">${now.map(card).join("")}</div>` : ""}
-    ${shop.length ? `<div class="sec"><h2>🛍️ À tester en faisant quelques courses</h2></div>${now.length ? "" : intro}<div class="stack">${shop.map(card).join("")}</div>` : ""}
-    ${!now.length && !shop.length ? `<div class="sec"><h2>💡 Idées à tester</h2></div><div class="card muted" style="font-weight:600">${st.status === "error" ? "Impossible de chercher sur le web pour l'instant (connexion ?)." : "Pas d'idée trouvée avec ces ingrédients. Essayez d'en ajouter un plus marquant (viande, poisson, légume)."}</div>` : ""}
+    : `<div class="sec"><h2>💡 À tester avec ce que vous avez</h2></div>${intro}${now.length ? `<div class="stack">${now.map(card).join("")}</div>` : `<div class="card muted" style="font-weight:600">Aucune recette du web ne se fait uniquement avec ce que vous avez coché (épices et placard mis à part). Regardez juste en dessous celles où il manque peu.</div>`}
+    ${shop.length ? `<div class="sec"><h2>🛍️ À tester en faisant quelques courses</h2></div><div class="stack">${shop.map(card).join("")}</div>` : ""}
+    ${st.status === "error" ? `<div class="card muted" style="font-weight:600">Impossible de chercher sur le web pour l'instant (connexion ?).</div>` : ""}
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="muted" style="font-weight:700;font-size:14px">En français :</span>${fr.map(([n, u]) => `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">🔎 ${n}</a>`).join("")}</div>`;
 }
 const cleanSteps = txt => String(txt || "").split(/\r?\n+/).map(x => x.replace(/^\s*(step\s*\d+[:.)]?|\d+[.)])\s*/i, "").trim()).filter(x => x.length > 3 && !/^step\s*\d*$/i.test(x));
