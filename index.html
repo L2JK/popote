@@ -931,6 +931,10 @@ function areaPrefs(){
 }
 const mealIngs = m => { const out = []; for (let i = 1; i <= 20; i++){ const n = (m["strIngredient" + i] || "").trim(); if (n) out.push({n, me: (m["strMeasure" + i] || "").trim()}); } return out; };
 const PANTRY_EN = /^(salt|pepper|black pepper|water|olive oil|vegetable oil|oil|sunflower oil)$/i;
+// Épices et herbes sèches : on ne les compte pas comme « à acheter ».
+const SPICE_EN = /(paprika|cumin|turmeric|curry powder|chilli powder|chili powder|cayenne|garam masala|oregano|thyme|bay lea|cinnamon|nutmeg|coriander seeds|cardamom|cloves|mixed herbs|herbes|allspice|ginger powder|fennel seeds|mustard seeds|five spice|saffron|star anise)/i;
+const EN_FR = {chicken:"poulet", beef:"bœuf", "minced beef":"bœuf haché", pork:"porc", bacon:"lardons", ham:"jambon", chorizo:"chorizo", sausages:"saucisses", lamb:"agneau", salmon:"saumon", prawns:"crevettes", "king prawns":"crevettes", cod:"cabillaud", tuna:"thon", leek:"poireau", onion:"oignon", "red onions":"oignons rouges", shallots:"échalotes", garlic:"ail", carrots:"carottes", potatoes:"pommes de terre", tomatoes:"tomates", "chopped tomatoes":"tomates concassées", "tomato puree":"concentré de tomates", courgettes:"courgettes", aubergine:"aubergine", "red pepper":"poivron rouge", "green pepper":"poivron vert", mushrooms:"champignons", spinach:"épinards", broccoli:"brocoli", celery:"céleri", cabbage:"chou", cucumber:"concombre", avocado:"avocat", sweetcorn:"maïs", peas:"petits pois", chickpeas:"pois chiches", lentils:"lentilles", "kidney beans":"haricots rouges", rice:"riz", "basmati rice":"riz basmati", noodles:"nouilles", "egg noodles":"nouilles aux œufs", spaghetti:"spaghetti", pasta:"pâtes", eggs:"œufs", egg:"œuf", "double cream":"crème", "single cream":"crème liquide", milk:"lait", butter:"beurre", cheese:"fromage", "cheddar cheese":"cheddar", parmesan:"parmesan", mozzarella:"mozzarella", feta:"feta", lemon:"citron", lemons:"citrons", lime:"citron vert", ginger:"gingembre", "coconut milk":"lait de coco", flour:"farine", "plain flour":"farine", sugar:"sucre", honey:"miel", "soy sauce":"sauce soja", "chicken stock":"bouillon de volaille", "vegetable stock":"bouillon de légumes", "beef stock":"bouillon de bœuf", "white wine":"vin blanc", "red wine":"vin rouge", "dry white wine":"vin blanc sec", coriander:"coriandre", parsley:"persil", basil:"basilic", "spring onions":"oignons nouveaux", "green chilli":"piment vert", "red chilli":"piment rouge", yogurt:"yaourt", "greek yogurt":"yaourt grec", "pine nuts":"pignons", raisins:"raisins secs", olives:"olives", "black olives":"olives noires"};
+const enToFr = n => EN_FR[n.toLowerCase()] || n;
 async function loadIdeas(names){
   const sig = names.map(key).sort().join("|");
   if (S.ideas && S.ideas.sig === sig) return;
@@ -944,20 +948,21 @@ async function loadIdeas(names){
     const cand = new Map();
     lists.forEach((l, i) => l.forEach(m => { const c = cand.get(m.idMeal) || {id: m.idMeal, hits: []}; c.hits.push(q[i]); cand.set(m.idMeal, c); }));
     const known = new Set(S.recipes.map(r => key(r.title)));
-    const top = [...cand.values()].sort((a, b) => b.hits.length - a.hits.length).slice(0, 14);
+    const top = [...cand.values()].sort((a, b) => b.hits.length - a.hits.length).slice(0, 20);
     const details = await Promise.all(top.map(c => S.ideaCache[c.id] ? Promise.resolve(S.ideaCache[c.id]) : fetch(MEALDB + "lookup.php?i=" + c.id).then(r => r.json()).then(j => j.meals && j.meals[0]).catch(() => null)));
     const prefs = areaPrefs(), maxPref = Math.max(1, ...Object.values(prefs));
-    const haveEn = new Set(picked.map(x => x.en.toLowerCase()));
+    const haveEn = new Set([...picked.map(x => x.en.toLowerCase()), ...(S.pantry.staples || DEFAULT_STAPLES).map(x => toEn(key(x))).filter(Boolean).map(x => x.en.toLowerCase())]);
     const list = top.map((c, i) => {
       const m = details[i]; if (!m) return null; S.ideaCache[m.idMeal] = m; m.strArea = AREA_NORM[m.strArea] || m.strArea;
       if (known.has(key(m.strMeal))) return null;
       const ings = mealIngs(m);
       const hits = picked.filter(x => ings.some(g => g.n.toLowerCase().includes(x.en.toLowerCase().replace(/s$/, ""))));
-      const missing = ings.filter(g => !PANTRY_EN.test(g.n) && ![...haveEn].some(h => g.n.toLowerCase().includes(h.replace(/s$/, "")))).length;
+      const missList = ings.filter(g => !PANTRY_EN.test(g.n) && !SPICE_EN.test(g.n) && ![...haveEn].some(h => g.n.toLowerCase().includes(h.replace(/s$/, "")))).map(g => enToFr(g.n));
+      const missing = missList.length;
       const pref = (prefs[m.strArea] || 0) / maxPref;
       const score = hits.filter(x => !x.base).length * 4 + hits.filter(x => x.base).length * 1.5 - Math.min(missing, 14) * .35 + pref * 3 - (m.strCategory === "Dessert" ? 3 : 0);
-      return {id: m.idMeal, m, hits, missing, pref, score};
-    }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 6);
+      return {id: m.idMeal, m, hits, missing, missList, pref, score};
+    }).filter(Boolean).sort((a, b) => b.score - a.score);
     S.ideas = {sig, status: "done", list};
   } catch(e){ S.ideas = {sig, status: "error", list: []}; }
 }
@@ -972,12 +977,14 @@ function ideasBlock(names){
       <div class="thumb" style="width:72px;height:72px;aspect-ratio:auto;border-radius:18px;flex:none"><img src="${esc(x.m.strMealThumb)}/preview" alt="" loading="lazy" onerror="this.src='${esc(x.m.strMealThumb)}'"></div>
       <div style="flex:1;min-width:0"><h4>${esc(x.m.strMeal)}</h4>
         <div class="miss" style="color:var(--basil)">${esc(AREA_FR[x.m.strArea] || x.m.strArea || "")}${x.hits.length ? " · avec " + esc(x.hits.map(h => h.fr).join(", ")) : ""}</div>
+        ${x.missing ? `<div class="miss">${x.missing <= 2 ? "Il manque juste" : "À acheter"} : ${esc(x.missList.slice(0, 4).join(", "))}${x.missing > 4 ? " +" + (x.missing - 4) : ""}</div>` : `<div class="miss" style="color:var(--basil)">Rien à acheter (hors épices)</div>`}
         ${x.pref >= .3 && AREA_ADJ[x.m.strArea] ? `<div class="miss">Vous aimez la cuisine ${AREA_ADJ[x.m.strArea]}</div>` : ""}</div></a>`;
-  return `<div class="sec"><h2>💡 Idées à tester</h2></div>
-    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Trouvées sur le web avec ce que vous avez, en privilégiant les cuisines de vos recettes. Recettes en anglais : si vous aimez, ajoutez-la en un geste.</p>
-    ${st.status === "loading" ? `<div class="card muted" style="font-weight:600">On cherche des idées… 🔎</div>`
-      : st.list.length ? `<div class="stack">${st.list.map(card).join("")}</div>`
-      : `<div class="card muted" style="font-weight:600">${st.status === "error" ? "Impossible de chercher sur le web pour l'instant (connexion ?)." : "Pas d'idée trouvée avec ces ingrédients. Essayez d'en ajouter un plus marquant (viande, poisson, légume)."}</div>`}
+  const now = st.list.filter(x => x.missing <= 2).slice(0, 4), shop = st.list.filter(x => x.missing > 2).slice(0, 4);
+  const intro = `<p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Recettes trouvées sur le web, en anglais, en privilégiant les cuisines de vos recettes. Si vous aimez, ajoutez-la à Popote en un geste.</p>`;
+  return st.status === "loading" ? `<div class="sec"><h2>💡 Idées à tester</h2></div><div class="card muted" style="font-weight:600">On cherche des idées… 🔎</div>`
+    : `${now.length ? `<div class="sec"><h2>💡 À tester avec ce que vous avez</h2></div>${intro}<div class="stack">${now.map(card).join("")}</div>` : ""}
+    ${shop.length ? `<div class="sec"><h2>🛍️ À tester en faisant quelques courses</h2></div>${now.length ? "" : intro}<div class="stack">${shop.map(card).join("")}</div>` : ""}
+    ${!now.length && !shop.length ? `<div class="sec"><h2>💡 Idées à tester</h2></div><div class="card muted" style="font-weight:600">${st.status === "error" ? "Impossible de chercher sur le web pour l'instant (connexion ?)." : "Pas d'idée trouvée avec ces ingrédients. Essayez d'en ajouter un plus marquant (viande, poisson, légume)."}</div>` : ""}
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="muted" style="font-weight:700;font-size:14px">En français :</span>${fr.map(([n, u]) => `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">🔎 ${n}</a>`).join("")}</div>`;
 }
 const cleanSteps = txt => String(txt || "").split(/\r?\n+/).map(x => x.replace(/^\s*(step\s*\d+[:.)]?|\d+[.)])\s*/i, "").trim()).filter(x => x.length > 3 && !/^step\s*\d*$/i.test(x));
@@ -1100,8 +1107,8 @@ function withBlock(list){
       <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4>
         <div class="miss" style="color:var(--basil)">Avec : ${esc(uniq(x.ok).join(", "))}</div>
         <div class="miss">À acheter : ${esc(miss.slice(0, 4).join(", "))}${miss.length > 4 ? " +" + (miss.length - 4) : ""}</div></div>${tog(x.r.id)}</a>`; };
-  return `<div class="sec"><h2>🧺 Avec ce que vous avez</h2></div>
-    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Vos recettes qui utilisent le plus vos ingrédients. Touchez ＋ pour les mettre dans la liste de courses.</p>
+  return `<div class="sec"><h2>🧺 Vos recettes, en faisant quelques courses</h2></div>
+    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Celles qui utilisent le plus ce que vous avez. Touchez ＋ pour les mettre dans la liste de courses.</p>
     <div class="stack">${hit.map(card).join("")}</div>`;
 }
 function planBar(){
