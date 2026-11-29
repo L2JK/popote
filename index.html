@@ -400,6 +400,8 @@ const STARTER = [
 ];
 const STARTER_OCC = [{id:"anniv-compagnon",title:"Anniversaire Simon",emoji:"🎂",day:8,month:11,recipeId:"tiramisu-chocolat",remind:3}];
 /* ======================= Utilitaires ======================= */
+function loadHave(){ try { const o = JSON.parse(localStorage.getItem("popote:have") || "null"); return o && Date.now() - o.t < 12*3600e3 ? o.have : []; } catch(e){ return []; } }
+function saveHave(){ try { localStorage.setItem("popote:have", JSON.stringify({t: Date.now(), have: S.have})); } catch(e){} }
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -497,7 +499,7 @@ const I = {
 /* ======================= État ======================= */
 const S = {
   user: null, ready: false,
-  recipes: [], occasions: [], pantry: {staples: DEFAULT_STAPLES}, logins: [], have: [],
+  recipes: [], occasions: [], pantry: {staples: DEFAULT_STAPLES}, logins: [], have: loadHave(), ideas: null, ideaCache: {},
   q: "", fType: "", fTags: [], fSeason: "", servings: {}, checked: {}, frigoQ: "",
   lastSignIn: null
 };
@@ -853,10 +855,11 @@ function allIngredients(){
 function pageFrigo(){
   const have = new Set(S.have);
   const staples = new Set((S.pantry.staples || DEFAULT_STAPLES).map(key));
+  const isStaple = k => staples.has(k) || (w => w.length > 0 && w.every(x => staples.has(x)))(k.split(" ").filter(x => !["et","ou","du","moulin","de"].includes(x)));
   const all = allIngredients();
   const nameOf = k => (all.find(x => x.k === k) || {n: k}).n;
   const scored = S.recipes.map(r => {
-    const need = (r.ingredients||[]).filter(i => !staples.has(key(i.n)));
+    const need = (r.ingredients||[]).filter(i => !isStaple(key(i.n)));
     const ok = need.filter(i => { const k = key(i.n); return have.has(k) || [...have].some(h => k.includes(h) || h.includes(k)); });
     const miss = need.filter(i => !ok.includes(i));
     return {r, pct: need.length ? ok.length / need.length : 1, miss};
@@ -864,7 +867,7 @@ function pageFrigo(){
   const ready = scored.filter(x => x.miss.length === 0 && have.size);
   const almost = scored.filter(x => x.miss.length > 0 && x.miss.length <= 2 && x.pct >= .5).sort((a,b) => a.miss.length - b.miss.length);
   const q = key(S.frigoQ);
-  const sugg = all.filter(x => !have.has(x.k) && !staples.has(x.k) && (!q || x.k.includes(q))).slice(0, q ? 20 : 24);
+  const sugg = all.filter(x => !have.has(x.k) && !isStaple(x.k) && (!q || x.k.includes(q))).slice(0, q ? 20 : 24);
   const resCard = x => `<a class="rc" href="#/recette/${esc(x.r.id)}" style="display:flex;align-items:center;gap:14px;padding:12px">
       <div class="thumb" style="--g:${typeOf(x.r.type).g};--gl:${typeOf(x.r.type).gl};width:72px;height:72px;aspect-ratio:auto;border-radius:18px;flex:none">${x.r.photo ? `<img src="${esc(x.r.photo)}" alt="">` : `<span class="em" style="font-size:36px">${esc(x.r.emoji || typeOf(x.r.type).emoji)}</span>`}</div>
       <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4>
@@ -873,7 +876,7 @@ function pageFrigo(){
       ${x.miss.length ? `<button class="iconbtn" data-act="courses-miss" data-v="${esc(x.r.id)}" data-miss="${esc(JSON.stringify(x.miss.map(i => i.n)))}" aria-label="Ajouter aux courses">🛒</button>` : ""}</a>`;
   return topbar() + `
     <div class="greet" style="margin-bottom:6px"><h1>Avec ce qu'on a,<br><em>on cuisine quoi&nbsp;?</em></h1></div>
-    <p class="muted" style="margin:0 0 16px;font-weight:600">Dites ce que vous avez sous la main maintenant, on vous montre les recettes possibles. Rien n'est enregistré : à chaque fois, on repart de zéro.</p>
+    <p class="muted" style="margin:0 0 16px;font-weight:600">Dites ce que vous avez sous la main maintenant, on vous montre les recettes possibles. La sélection est gardée quelques heures, puis on repart de zéro.</p>
     <form class="search" id="frigoForm">${I.search}<input id="fq" placeholder="J'ai… (ex. oeufs, citron)" value="${esc(S.frigoQ)}" autocomplete="off"></form>
     ${have.size ? `<div class="sec" style="margin-top:22px"><h2 style="font-size:18px">J'ai (${have.size})</h2><a href="#" data-act="clearhave">Recommencer</a></div>
       <div class="chips wrap-c">${[...have].map(k => `<button class="chip ok on" data-act="unhave" data-v="${esc(k)}">${esc(nameOf(k))} <span class="x">×</span></button>`).join("")}</div>` : ""}
@@ -883,10 +886,145 @@ function pageFrigo(){
     <div class="sec"><h2>🍳 On peut faire</h2></div>
     ${ready.length ? `<div class="stack">${ready.map(resCard).join("")}</div>` : `<div class="card muted" style="font-weight:600">${have.size ? "Rien de complet pour l'instant. Regardez juste en dessous !" : "Ajoutez quelques ingrédients pour voir les idées 👆"}</div>`}
     ${almost.length ? `<div class="sec"><h2>🛒 Presque !</h2></div><div class="stack">${almost.map(resCard).join("")}</div>` : ""}
+    ${have.size && ready.length < 3 ? ideasBlock([...have].filter(k => !isStaple(k)).map(nameOf)) : ""}
     <div class="sec"><h2 style="font-size:18px">🧂 Toujours dans le placard</h2></div>
     <p class="muted" style="margin:-6px 0 10px;font-weight:600;font-size:14px">Ces basiques sont ignorés dans le calcul.</p>
     <div class="chips wrap-c">${[...(S.pantry.staples||DEFAULT_STAPLES)].map(s => `<button class="chip" data-act="unstaple" data-v="${esc(s)}">${esc(s)} <span class="x">×</span></button>`).join("")}
       <button class="chip" data-act="addstaple">+ Ajouter</button></div>`;
+}
+/* ======================= Idées du web (TheMealDB) ======================= */
+const MEALDB = "https://www.themealdb.com/api/json/v1/1/";
+// Ingrédient (clé normalisée FR) -> ingrédient TheMealDB. Le premier qui correspond gagne. "base" = ingrédient de fond, moins décisif.
+const FR_EN = [
+  [/pomme de terre|patate$/, "Potatoes"], [/patate douce/, "Sweet Potatoes"],
+  [/poulet|volaille/, "Chicken"], [/boeuf|steak|bavette/, "Beef"], [/chair a saucisse|porc|echine|filet mignon/, "Pork"],
+  [/lardon|bacon|poitrine fumee|lard/, "Bacon"], [/jambon/, "Ham"], [/chorizo/, "Chorizo"], [/saucisse/, "Sausages"],
+  [/agneau/, "Lamb"], [/dinde/, "Turkey Mince"], [/saumon/, "Salmon"], [/crevette/, "King Prawns"], [/thon/, "Tuna"],
+  [/cabillaud|lieu|merlu|colin|poisson/, "Cod"],
+  [/poireau/, "Leek"], [/carotte/, "Carrots"], [/tomate cerise/, "Cherry Tomatoes"], [/concentre de tomate/, "Tomato Puree"], [/tomate/, "Tomatoes"],
+  [/courgette/, "Courgettes"], [/aubergine/, "Aubergine"], [/poivron/, "Red Pepper"], [/champignon/, "Mushrooms"],
+  [/epinard/, "Spinach"], [/brocoli/, "Broccoli"], [/chou fleur/, "Cauliflower"], [/potimarron|butternut|courge|potiron/, "Butternut Squash"],
+  [/haricot vert/, "Green Beans"], [/petit pois/, "Peas"], [/haricot/, "Kidney Beans"], [/lentille/, "Lentils"], [/pois chiche/, "Chickpeas"],
+  [/riz/, "Rice"], [/spaghetti|linguine|tagliatelle|pate$/, "Spaghetti"], [/penne|rigatoni|fusilli/, "Penne Rigate"], [/nouille|udon/, "Egg Noodles"],
+  [/mozzarella/, "Mozzarella"], [/parmesan|pecorino|grana/, "Parmesan"], [/feta/, "Feta"], [/gruyere|emmental|comte|cheddar|fromage rape/, "Cheddar Cheese"],
+  [/lait de coco/, "Coconut Milk"], [/creme/, "Double Cream"], [/avocat/, "Avocado"], [/mais/, "Sweetcorn"],
+  [/oignon/, "Onion", 1], [/^ail$|gousse d'ail|tete d'ail/, "Garlic", 1], [/oeuf/, "Eggs", 1], [/citron/, "Lemon", 1], [/gingembre/, "Ginger", 1],
+  [/beurre/, "Butter", 1], [/^lait$/, "Milk", 1], [/farine/, "Plain Flour", 1], [/^pomme$|pommes$/, "Apples", 1], [/miel/, "Honey", 1]
+];
+const AREA_KW = [
+  [/thai/, "Thai"], [/indien|keema|pullao|rajma|makhani|samoss|tikka|saag|dal |biryani/, "Indian"], [/mexic|tex mex|texan|chili|taco|burrito|fajita/, "Mexican"],
+  [/japon|udon|okinawa|kare|ramen|teriyaki|gyudon/, "Japanese"], [/chinois|cantonais/, "Chinese"],
+  [/itali|risotto|orzo|ravioli|polpette|ribollita|linguine|rigatoni|lasagne|pesto|cuciniello|pouilles|tiramisu/, "Italian"],
+  [/espagn|paella/, "Spanish"], [/vietnam/, "Vietnamese"], [/philippin/, "Filipino"], [/indones|malais|nasi/, "Malaysian"],
+  [/maroc|tajine|kefta/, "Moroccan"], [/turc|manti/, "Turkish"], [/grec|moussaka/, "Greek"], [/jamaic/, "Jamaican"],
+  [/gratin|hachis|parmentier|normand|bearnais|crumble|bistro|boudin/, "French"]
+];
+const AREA_FR = {Thai:"🇹🇭 Thaï", Indian:"🇮🇳 Indien", Mexican:"🇲🇽 Mexicain", Japanese:"🇯🇵 Japonais", Chinese:"🇨🇳 Chinois", Italian:"🇮🇹 Italien", Spanish:"🇪🇸 Espagnol", Vietnamese:"🇻🇳 Vietnamien", Filipino:"🇵🇭 Philippin", Malaysian:"🇲🇾 Malaisien", Moroccan:"🇲🇦 Marocain", Turkish:"🇹🇷 Turc", Greek:"🇬🇷 Grec", Jamaican:"🇯🇲 Jamaïcain", French:"🇫🇷 Français", British:"🇬🇧 Britannique", American:"🇺🇸 Américain", Irish:"🇮🇪 Irlandais", Canadian:"🇨🇦 Canadien", Croatian:"🇭🇷 Croate", Dutch:"🇳🇱 Néerlandais", Egyptian:"🇪🇬 Égyptien", Kenyan:"🇰🇪 Kényan", Polish:"🇵🇱 Polonais", Portuguese:"🇵🇹 Portugais", Russian:"🇷🇺 Russe", Tunisian:"🇹🇳 Tunisien", Ukrainian:"🇺🇦 Ukrainien"};
+const AREA_ADJ = {Thai:"thaïe", Indian:"indienne", Mexican:"mexicaine", Japanese:"japonaise", Chinese:"chinoise", Italian:"italienne", Spanish:"espagnole", Vietnamese:"vietnamienne", Filipino:"philippine", Malaysian:"malaisienne", Moroccan:"marocaine", Turkish:"turque", Greek:"grecque", Jamaican:"jamaïcaine", French:"française"};
+const toEn = k => { const x = FR_EN.find(([re]) => re.test(k)); return x ? {en: x[1], base: !!x[2]} : null; };
+function areaPrefs(){
+  const c = {}; S.recipes.forEach(r => { const t = key(r.title); const a = AREA_KW.find(([re]) => re.test(t)); if (a) c[a[1]] = (c[a[1]] || 0) + 1 + ((r.tags||[]).includes("Favorite") ? 1 : 0) + (r.cooked || 0) * .5; });
+  return c;
+}
+const mealIngs = m => { const out = []; for (let i = 1; i <= 20; i++){ const n = (m["strIngredient" + i] || "").trim(); if (n) out.push({n, me: (m["strMeasure" + i] || "").trim()}); } return out; };
+const PANTRY_EN = /^(salt|pepper|black pepper|water|olive oil|vegetable oil|oil|sunflower oil)$/i;
+async function loadIdeas(names){
+  const sig = names.map(key).sort().join("|");
+  if (S.ideas && S.ideas.sig === sig) return;
+  S.ideas = {sig, status: "loading", list: []};
+  try {
+    const picked = []; const seen = new Set();
+    names.forEach(n => { const t = toEn(key(n)); if (t && !seen.has(t.en)){ seen.add(t.en); picked.push({...t, fr: n}); } });
+    const mains = picked.filter(x => !x.base), q = (mains.length >= 2 ? mains : picked).slice(0, 6);
+    if (!q.length){ S.ideas = {sig, status: "done", list: [], none: true}; return; }
+    const lists = await Promise.all(q.map(x => fetch(MEALDB + "filter.php?i=" + encodeURIComponent(x.en)).then(r => r.json()).then(j => j.meals || []).catch(() => [])));
+    const cand = new Map();
+    lists.forEach((l, i) => l.forEach(m => { const c = cand.get(m.idMeal) || {id: m.idMeal, hits: []}; c.hits.push(q[i]); cand.set(m.idMeal, c); }));
+    const known = new Set(S.recipes.map(r => key(r.title)));
+    const top = [...cand.values()].sort((a, b) => b.hits.length - a.hits.length).slice(0, 14);
+    const details = await Promise.all(top.map(c => S.ideaCache[c.id] ? Promise.resolve(S.ideaCache[c.id]) : fetch(MEALDB + "lookup.php?i=" + c.id).then(r => r.json()).then(j => j.meals && j.meals[0]).catch(() => null)));
+    const prefs = areaPrefs(), maxPref = Math.max(1, ...Object.values(prefs));
+    const haveEn = new Set(picked.map(x => x.en.toLowerCase()));
+    const list = top.map((c, i) => {
+      const m = details[i]; if (!m) return null; S.ideaCache[m.idMeal] = m;
+      if (known.has(key(m.strMeal))) return null;
+      const ings = mealIngs(m);
+      const hits = picked.filter(x => ings.some(g => g.n.toLowerCase().includes(x.en.toLowerCase().replace(/s$/, ""))));
+      const missing = ings.filter(g => !PANTRY_EN.test(g.n) && ![...haveEn].some(h => g.n.toLowerCase().includes(h.replace(/s$/, "")))).length;
+      const pref = (prefs[m.strArea] || 0) / maxPref;
+      const score = hits.filter(x => !x.base).length * 4 + hits.filter(x => x.base).length * 1.5 - Math.min(missing, 14) * .35 + pref * 3 - (m.strCategory === "Dessert" ? 3 : 0);
+      return {id: m.idMeal, m, hits, missing, pref, score};
+    }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 6);
+    S.ideas = {sig, status: "done", list};
+  } catch(e){ S.ideas = {sig, status: "error", list: []}; }
+}
+function ideasBlock(names){
+  if (!names.length) return "";
+  const sig = names.map(key).sort().join("|");
+  if (!S.ideas || S.ideas.sig !== sig) setTimeout(() => loadIdeas(names).then(() => { if (location.hash.startsWith("#/frigo")) render(); }), 0);
+  const st = S.ideas && S.ideas.sig === sig ? S.ideas : {status: "loading", list: []};
+  const words = names.slice(0, 3).join(" ");
+  const fr = [["Marmiton", "https://www.marmiton.org/recettes/recherche.aspx?aqt=" + encodeURIComponent(words)], ["HelloFresh", "https://www.hellofresh.fr/recipes/search?q=" + encodeURIComponent(words)], ["Google", "https://www.google.com/search?q=" + encodeURIComponent("recette " + words)]];
+  const card = x => `<a class="rc" href="#/idee/${esc(x.id)}" style="display:flex;align-items:center;gap:14px;padding:12px">
+      <div class="thumb" style="width:72px;height:72px;aspect-ratio:auto;border-radius:18px;flex:none"><img src="${esc(x.m.strMealThumb)}/preview" alt="" loading="lazy" onerror="this.src='${esc(x.m.strMealThumb)}'"></div>
+      <div style="flex:1;min-width:0"><h4>${esc(x.m.strMeal)}</h4>
+        <div class="miss" style="color:var(--basil)">${esc(AREA_FR[x.m.strArea] || x.m.strArea || "")}${x.hits.length ? " · avec " + esc(x.hits.map(h => h.fr).join(", ")) : ""}</div>
+        ${x.pref >= .3 && AREA_ADJ[x.m.strArea] ? `<div class="miss">Vous aimez la cuisine ${AREA_ADJ[x.m.strArea]}</div>` : ""}</div></a>`;
+  return `<div class="sec"><h2>💡 Idées à tester</h2></div>
+    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Trouvées sur le web avec ce que vous avez, en privilégiant les cuisines de vos recettes. Recettes en anglais : si vous aimez, ajoutez-la en un geste.</p>
+    ${st.status === "loading" ? `<div class="card muted" style="font-weight:600">On cherche des idées… 🔎</div>`
+      : st.list.length ? `<div class="stack">${st.list.map(card).join("")}</div>`
+      : `<div class="card muted" style="font-weight:600">${st.status === "error" ? "Impossible de chercher sur le web pour l'instant (connexion ?)." : "Pas d'idée trouvée avec ces ingrédients. Essayez d'en ajouter un plus marquant (viande, poisson, légume)."}</div>`}
+    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="muted" style="font-weight:700;font-size:14px">En français :</span>${fr.map(([n, u]) => `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">🔎 ${n}</a>`).join("")}</div>`;
+}
+const cleanSteps = txt => String(txt || "").split(/\r?\n+/).map(x => x.replace(/^\s*(step\s*\d+[:.)]?|\d+[.)])\s*/i, "").trim()).filter(x => x.length > 3 && !/^step\s*\d*$/i.test(x));
+const enMeasure = me => me.replace(/(\d)\s*(g|kg|ml|l)\b/gi, "$1 $2").replace(/\b(tbsp|tbs|tblsp|tablespoons?)\b/gi, "c.à.s").replace(/\b(tsp|teaspoons?)\b/gi, "c.à.c");
+function pageIdea(id){
+  const m = S.ideaCache[id];
+  if (!m){
+    fetch(MEALDB + "lookup.php?i=" + encodeURIComponent(id)).then(r => r.json()).then(j => { if (j.meals && j.meals[0]){ S.ideaCache[id] = j.meals[0]; if (location.hash.startsWith("#/idee/")) render(); } }).catch(() => {});
+    return topbar() + `<div class="empty"><div class="e">🔎</div><h3>Chargement de l'idée…</h3></div>`;
+  }
+  const ings = mealIngs(m), steps = cleanSteps(m.strInstructions);
+  const src = m.strSource && safeUrl(m.strSource), yt = m.strYoutube && safeUrl(m.strYoutube);
+  return `
+  <div class="dhero" style="--g:${typeOf("plat").g};--gl:${typeOf("plat").gl}">
+    <img src="${esc(m.strMealThumb)}" alt="">
+    <div class="bar"><button class="iconbtn" data-act="back" aria-label="Retour">${I.back}</button></div>
+  </div>
+  <div class="dcard fade">
+    <div class="row" style="gap:6px;margin-bottom:10px"><span class="tag tag-type">💡 Idée à tester</span>${m.strArea ? `<span class="tag">${esc(AREA_FR[m.strArea] || m.strArea)}</span>` : ""}</div>
+    <h1>${esc(m.strMeal)}</h1>
+    <p class="muted" style="font-weight:600;margin:6px 0 0">Recette en anglais, portions indicatives (souvent 4). Une fois ajoutée, vous pourrez tout modifier.</p>
+    <div class="row" style="margin:18px 0 6px">
+      <button class="btn" data-act="addidea" data-v="${esc(id)}">😋 On a aimé : ajouter à Popote</button>
+      ${src ? `<a class="btn ghost" href="https://translate.google.com/translate?sl=en&tl=fr&u=${encodeURIComponent(src)}" target="_blank" rel="noopener noreferrer">🇫🇷 Voir en français</a><a class="btn ghost" href="${esc(src)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(src))}</a>` : ""}
+      ${yt ? `<a class="btn ghost" href="${esc(yt)}" target="_blank" rel="noopener noreferrer">▶️ Vidéo</a>` : ""}
+    </div>
+    <div class="cols">
+      <div><h3 class="lbl">Ingrédients</h3>
+        <ul class="ings">${ings.map(g => `<li><span class="q">${esc(enMeasure(g.me))}</span><span class="n">${esc(g.n)}</span></li>`).join("")}</ul></div>
+      <div><h3 class="lbl">Étapes</h3>
+        <ol class="steps">${steps.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>
+    </div>
+    <div style="height:30px"></div>
+  </div>`;
+}
+async function addIdea(id){
+  const m = S.ideaCache[id]; if (!m) return;
+  toast("Ajout à Popote…");
+  let photo = m.strMealThumb;
+  try { const b = await (await fetch(m.strMealThumb)).blob(); photo = await compressImage(b); } catch(e){}
+  const dessert = m.strCategory === "Dessert";
+  const r = {id: uid(), title: m.strMeal, emoji: dessert ? "🍰" : "🍝", type: dessert ? "dessert" : "plat", tags: [], seasons: [], time: "", servings: 4,
+    ingredients: mealIngs(m).map(g => parseIngredient((enMeasure(g.me) + " " + g.n).trim())).filter(Boolean),
+    steps: cleanSteps(m.strInstructions), photo,
+    notes: "Idée trouvée avec le Frigo, testée et approuvée le " + new Date().toLocaleDateString("fr-FR", {day: "numeric", month: "long", year: "numeric"}) + ". Recette d'origine en anglais, portions indicatives.",
+    link: safeUrl(m.strSource || "") || "https://www.themealdb.com/meal/" + m.idMeal,
+    rating: 0, cooked: 1, lastCooked: Date.now(), createdAt: Date.now(), updatedAt: Date.now()};
+  try { await backend.saveRecipe(r); } catch(err){ toast("Erreur : " + err.message); return; }
+  track("add_idea", {recipe: r.title});
+  toast("Ajoutée à vos recettes 🎉"); location.replace("#/recette/" + encodeURIComponent(r.id));
 }
 function pageRappels(){
   const list = S.occasions.map(o => ({...o, d: nextDate(o.day, o.month)})).sort((a,b) => a.d - b.d);
@@ -955,11 +1093,12 @@ function render(){
     case "recette": html = pageRecipe(decodeURIComponent(arg||"")); break;
     case "edit": html = pageEdit(decodeURIComponent(arg||"new")); break;
     case "frigo": html = pageFrigo(); break;
+    case "idee": html = pageIdea(decodeURIComponent(arg||"")); break;
     case "rappels": html = pageRappels(); break;
     case "compte": html = pageCompte(); break;
     default: html = pageHome();
   }
-  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(route === "recette" ? "recettes" : route || ""));
+  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(route === "recette" ? "recettes" : route === "idee" ? "frigo" : route || ""));
   if (active && document.getElementById(active) && ["q","fq"].includes(active)){ const el = document.getElementById(active); el.focus(); try { el.setSelectionRange(caret, caret); } catch(e){} }
   bindInputs();
 }
@@ -995,7 +1134,7 @@ function bindInputs(){
   };
   const ph = $("#photo"); if (ph) ph.onchange = async e => { const f = e.target.files[0]; if (!f) return; readDraft(); toast("Compression de la photo…"); draft.photo = await compressImage(f); const el = $("#f-title"); el && el.remove(); render(); };
 }
-function addHave(k){ S.have = [...new Set([...S.have, k])]; S.frigoQ = ""; render(); }
+function addHave(k){ S.have = [...new Set([...S.have, k])]; S.frigoQ = ""; saveHave(); render(); }
 
 /* ======================= Actions ======================= */
 document.addEventListener("click", async e => {
@@ -1034,8 +1173,9 @@ document.addEventListener("click", async e => {
     }
     case "delete": if (confirmSheet("Supprimer cette recette ?", "Elle disparaîtra pour vous deux.", async () => { await backend.deleteRecipe(v); draft = null; location.hash = "#/recettes"; toast("Recette supprimée"); })) {} break;
     case "have": addHave(v); break;
-    case "unhave": S.have = S.have.filter(x => x !== v); render(); break;
-    case "clearhave": e.preventDefault(); S.have = []; S.frigoQ = ""; render(); break;
+    case "unhave": S.have = S.have.filter(x => x !== v); saveHave(); render(); break;
+    case "clearhave": e.preventDefault(); S.have = []; S.frigoQ = ""; saveHave(); render(); break;
+    case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
     case "unstaple": backend.savePantry({...S.pantry, staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
     case "addstaple": promptSheet("Toujours dans le placard", "Ex. vinaigre, farine…", val => { if (val) backend.savePantry({...S.pantry, staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), norm(val)])]}); }); break;
     case "editocc": occSheet(v); break;
