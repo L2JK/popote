@@ -1061,7 +1061,8 @@ function inspirePicks(){
   const day = 864e5, now = seasonNow();
   let s = ((S.inspireSeed || 0) * 7919 + Math.floor(Date.now() / day)) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
   const areaOf = r => (AREA_KW.find(([re]) => re.test(key(r.title))) || [])[1] || "";
-  const protOf = r => ((r.ingredients || []).map(i => toEn(canon(i.n))).find(x => x && !x.base) || {}).en || "";
+  const PROT = {Chicken: "volaille", "Turkey Mince": "volaille", Beef: "boeuf", Pork: "porc", Bacon: "porc", Ham: "porc", Chorizo: "porc", Sausages: "porc", Lamb: "agneau", Salmon: "poisson", Cod: "poisson", Tuna: "poisson", "King Prawns": "poisson"};
+  const protOf = r => { const t = toEn(key(r.title)); if (t && PROT[t.en]) return PROT[t.en]; const x = (r.ingredients || []).map(i => toEn(canon(i.n))).find(x => x && PROT[x.en]); return x ? PROT[x.en] : "vege"; };
   const scored = S.recipes.filter(r => !r.type || r.type === "plat").map(r => {
     const since = r.lastCooked ? (Date.now() - r.lastCooked) / day : 45;
     const seas = (r.seasons || []).length ? ((r.seasons || []).includes(now) ? 1.5 : -4) : 0;
