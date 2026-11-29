@@ -863,7 +863,7 @@ function pageFrigo(){
     const need = (r.ingredients||[]).filter(i => !isStaple(canon(i.n)));
     const ok = need.filter(i => { const k = canon(i.n); return have.has(k) || [...have].some(h => keyMatch(k, h)); });
     const miss = need.filter(i => !ok.includes(i));
-    return {r, pct: need.length ? ok.length / need.length : 1, miss};
+    return {r, pct: need.length ? ok.length / need.length : 1, miss, ok};
   });
   const ready = scored.filter(x => x.miss.length === 0 && have.size);
   const almost = scored.filter(x => x.miss.length > 0 && x.miss.length <= 2 && x.pct >= .5).sort((a,b) => a.miss.length - b.miss.length);
@@ -883,16 +883,16 @@ function pageFrigo(){
       <div class="chips wrap-c">${[...have].map(k => `<button class="chip ok on" data-act="unhave" data-v="${esc(k)}">${esc(nameOf(k))} <span class="x">×</span></button>`).join("")}</div>` : ""}
     <div class="sec" style="margin-top:22px"><h2 style="font-size:18px">${q ? "Résultats" : "Touchez ce que vous avez"}</h2></div>
     <div class="chips wrap-c">${sugg.map(x => `<button class="chip" data-act="have" data-v="${esc(x.k)}">+ ${esc(x.n)}</button>`).join("")}
-      ${q && !all.some(x => x.k === q) ? `<button class="chip ok" data-act="have" data-v="${esc(q)}">+ ${esc(S.frigoQ)}</button>` : ""}</div>
+      ${q && !isStaple(q) && !all.some(x => x.k === q) ? `<button class="chip ok" data-act="have" data-v="${esc(q)}">+ ${esc(S.frigoQ)}</button>` : ""}</div>
     <div class="sec"><h2>🍳 On peut faire</h2></div>
     ${ready.length ? `<div class="stack">${ready.map(resCard).join("")}</div>` : `<div class="card muted" style="font-weight:600">${have.size ? "Rien de complet pour l'instant. Regardez juste en dessous !" : "Ajoutez quelques ingrédients pour voir les idées 👆, ou inspirez-vous juste en dessous pour les courses."}</div>`}
     ${almost.length ? `<div class="sec"><h2>🛒 Presque !</h2></div><div class="stack">${almost.map(resCard).join("")}</div>` : ""}
-    ${have.size ? planBar() : inspireBlock()}
+    ${have.size ? withBlock(scored.filter(x => !ready.includes(x) && !almost.includes(x))) + planBar() : inspireBlock()}
     ${have.size && ready.length < 3 ? ideasBlock([...have].filter(k => !isStaple(k)).map(k => nameOf(k).replace(/\s*\([^)]*\)/g, ""))) : ""}
     <div class="sec"><h2 style="font-size:18px">🧂 Toujours dans le placard</h2></div>
-    <p class="muted" style="margin:-6px 0 10px;font-weight:600;font-size:14px">Ces basiques sont ignorés dans le calcul.</p>
-    <div class="chips wrap-c">${[...(S.pantry.staples||DEFAULT_STAPLES)].map(s => `<button class="chip" data-act="unstaple" data-v="${esc(s)}">${esc(s)} <span class="x">×</span></button>`).join("")}
-      <button class="chip" data-act="addstaple">+ Ajouter</button></div>`;
+    <p class="muted" style="margin:-6px 0 10px;font-weight:600;font-size:14px">Cochés : on considère que vous en avez toujours, ils ne sont ni proposés ni comptés comme manquants. Touchez pour cocher ou décocher.</p>
+    <div class="chips wrap-c">${pantryKnown().map(s => { const on = (S.pantry.staples||DEFAULT_STAPLES).includes(s); return `<button class="chip ${on ? "ok on" : ""}" data-act="${on ? "unstaple" : "restaple"}" data-v="${esc(s)}">${on ? "✓ " : "+ "}${esc(s)}</button>`; }).join("")}
+      <button class="chip" data-act="addstaple">＋ Autre…</button></div>`;
 }
 /* ======================= Idées du web (TheMealDB) ======================= */
 const MEALDB = "https://www.themealdb.com/api/json/v1/1/";
@@ -1088,6 +1088,22 @@ async function loadInspireWeb(){
     S.inspireWeb = {sig, list: list.slice(0, 3)};
   } catch(e){ S.inspireWeb = {sig, list: []}; }
 }
+const PANTRY_IDEAS = ["sel","poivre","eau","huile","huile d'olive","huile de tournesol","beurre","farine","sucre","cassonade","moutarde","vinaigre balsamique noir","miel","sauce soja","concentré de tomates","bouillon de légumes","ail","oignon","lait","œufs"];
+function pantryKnown(){ return [...new Set([...(S.pantry.staples || DEFAULT_STAPLES), ...(S.pantry.known || []), ...PANTRY_IDEAS])]; }
+function withBlock(list){
+  const hit = list.filter(x => x.ok.length > 0).sort((a, b) => b.ok.length - a.ok.length || b.pct - a.pct).slice(0, 6);
+  if (!hit.length) return "";
+  const tog = id => `<button class="iconbtn" data-act="plan" data-v="${esc(id)}" aria-label="Ajouter aux courses" style="${S.plan.includes(id) ? "background:var(--basil);color:#fff" : ""}">${S.plan.includes(id) ? "✓" : "＋"}</button>`;
+  const uniq = l => [...new Map(l.map(i => [canon(i.n), cleanName(i.n)])).values()];
+  const card = x => { const miss = uniq(x.miss); return `<a class="rc" href="#/recette/${esc(x.r.id)}" style="display:flex;align-items:center;gap:14px;padding:12px">
+      <div class="thumb" style="--g:${typeOf(x.r.type).g};--gl:${typeOf(x.r.type).gl};width:64px;height:64px;aspect-ratio:auto;border-radius:16px;flex:none">${x.r.photo ? `<img src="${esc(x.r.photo)}" alt="">` : `<span class="em" style="font-size:32px">${esc(x.r.emoji || "🍝")}</span>`}</div>
+      <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4>
+        <div class="miss" style="color:var(--basil)">Avec : ${esc(uniq(x.ok).join(", "))}</div>
+        <div class="miss">À acheter : ${esc(miss.slice(0, 4).join(", "))}${miss.length > 4 ? " +" + (miss.length - 4) : ""}</div></div>${tog(x.r.id)}</a>`; };
+  return `<div class="sec"><h2>🧺 Avec ce que vous avez</h2></div>
+    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Vos recettes qui utilisent le plus vos ingrédients. Touchez ＋ pour les mettre dans la liste de courses.</p>
+    <div class="stack">${hit.map(card).join("")}</div>`;
+}
 function planBar(){
   if (!S.plan.length) return "";
   const n = S.plan.length;
@@ -1267,8 +1283,9 @@ document.addEventListener("click", async e => {
     case "plan-clear": e.preventDefault(); S.plan = []; savePlan(); render(); break;
     case "reshuffle": e.preventDefault(); S.inspireSeed = (S.inspireSeed || 0) + 1; render(); break;
     case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
-    case "unstaple": backend.savePantry({...S.pantry, staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
-    case "addstaple": promptSheet("Toujours dans le placard", "Ex. vinaigre, farine…", val => { if (val) backend.savePantry({...S.pantry, staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), norm(val)])]}); }); break;
+    case "unstaple": backend.savePantry({...S.pantry, known: pantryKnown(), staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
+    case "restaple": S.have = S.have.filter(h => h !== canon(v)); saveHave(); backend.savePantry({...S.pantry, known: pantryKnown(), staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), v])]}); break;
+    case "addstaple": promptSheet("Toujours dans le placard", "Ex. vinaigre, farine…", val => { const x = cleanName(String(val || "").trim()).toLowerCase(); if (x){ S.have = S.have.filter(h => h !== canon(x)); saveHave(); backend.savePantry({...S.pantry, known: [...new Set([...pantryKnown(), x])], staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), x])]}); } }); break;
     case "editocc": occSheet(v); break;
     case "ics": downloadIcs(S.occasions.find(o => o.id === v)); break;
     case "devname": { const n = $("#devname").value.trim(); store.set("deviceName", n); toast("C'est noté 👍"); break; }
