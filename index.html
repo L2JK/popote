@@ -956,8 +956,8 @@ async function loadIdeas(names){
       const m = details[i]; if (!m) return null; S.ideaCache[m.idMeal] = m; m.strArea = AREA_NORM[m.strArea] || m.strArea;
       if (known.has(key(m.strMeal))) return null;
       const ings = mealIngs(m);
-      const hits = picked.filter(x => ings.some(g => !/stock|cube|bouillon/i.test(g.n) && g.n.toLowerCase().includes(x.en.toLowerCase().replace(/s$/, ""))));
-      const missList = ings.filter(g => !PANTRY_EN.test(g.n) && !SPICE_EN.test(g.n) && ![...haveEn].some(h => g.n.toLowerCase().includes(h.replace(/s$/, "")))).map(g => enToFr(g.n));
+      const hits = picked.filter(x => ings.some(g => !/stock|cube|bouillon/i.test(g.n) && g.n.toLowerCase().includes(x.en.toLowerCase().replace(/(es|s)$/, ""))));
+      const missList = ings.filter(g => !PANTRY_EN.test(g.n) && !SPICE_EN.test(g.n) && ![...haveEn].some(h => g.n.toLowerCase().includes(h.replace(/(es|s)$/, "")))).map(g => enToFr(g.n));
       const missing = missList.length;
       const pref = (prefs[m.strArea] || 0) / maxPref;
       const score = hits.filter(x => !x.base).length * 4 + hits.filter(x => x.base).length * 1.5 - Math.min(missing, 14) * .35 + pref * 3 - (m.strCategory === "Dessert" ? 3 : 0);
