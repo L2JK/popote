@@ -886,7 +886,7 @@ function pageFrigo(){
     <div class="sec"><h2>🍳 On peut faire</h2></div>
     ${ready.length ? `<div class="stack">${ready.map(resCard).join("")}</div>` : `<div class="card muted" style="font-weight:600">${have.size ? "Rien de complet pour l'instant. Regardez juste en dessous !" : "Ajoutez quelques ingrédients pour voir les idées 👆"}</div>`}
     ${almost.length ? `<div class="sec"><h2>🛒 Presque !</h2></div><div class="stack">${almost.map(resCard).join("")}</div>` : ""}
-    ${have.size && ready.length < 3 ? ideasBlock([...have].filter(k => !isStaple(k)).map(nameOf)) : ""}
+    ${have.size && ready.length < 3 ? ideasBlock([...have].filter(k => !isStaple(k)).map(k => nameOf(k).replace(/\s*\([^)]*\)/g, ""))) : ""}
     <div class="sec"><h2 style="font-size:18px">🧂 Toujours dans le placard</h2></div>
     <p class="muted" style="margin:-6px 0 10px;font-weight:600;font-size:14px">Ces basiques sont ignorés dans le calcul.</p>
     <div class="chips wrap-c">${[...(S.pantry.staples||DEFAULT_STAPLES)].map(s => `<button class="chip" data-act="unstaple" data-v="${esc(s)}">${esc(s)} <span class="x">×</span></button>`).join("")}
@@ -920,6 +920,7 @@ const AREA_KW = [
   [/gratin|hachis|parmentier|normand|bearnais|crumble|bistro|boudin/, "French"]
 ];
 const AREA_FR = {Thai:"🇹🇭 Thaï", Indian:"🇮🇳 Indien", Mexican:"🇲🇽 Mexicain", Japanese:"🇯🇵 Japonais", Chinese:"🇨🇳 Chinois", Italian:"🇮🇹 Italien", Spanish:"🇪🇸 Espagnol", Vietnamese:"🇻🇳 Vietnamien", Filipino:"🇵🇭 Philippin", Malaysian:"🇲🇾 Malaisien", Moroccan:"🇲🇦 Marocain", Turkish:"🇹🇷 Turc", Greek:"🇬🇷 Grec", Jamaican:"🇯🇲 Jamaïcain", French:"🇫🇷 Français", British:"🇬🇧 Britannique", American:"🇺🇸 Américain", Irish:"🇮🇪 Irlandais", Canadian:"🇨🇦 Canadien", Croatian:"🇭🇷 Croate", Dutch:"🇳🇱 Néerlandais", Egyptian:"🇪🇬 Égyptien", Kenyan:"🇰🇪 Kényan", Polish:"🇵🇱 Polonais", Portuguese:"🇵🇹 Portugais", Russian:"🇷🇺 Russe", Tunisian:"🇹🇳 Tunisien", Ukrainian:"🇺🇦 Ukrainien"};
+const AREA_NORM = {India:"Indian", China:"Chinese", Japan:"Japanese", Thailand:"Thai", Mexico:"Mexican", Italy:"Italian", Spain:"Spanish", France:"French", Greece:"Greek", Turkey:"Turkish", Morocco:"Moroccan", Vietnam:"Vietnamese", Philippines:"Filipino", Malaysia:"Malaysian", Jamaica:"Jamaican", "United Kingdom":"British", "United States":"American"};
 const AREA_ADJ = {Thai:"thaïe", Indian:"indienne", Mexican:"mexicaine", Japanese:"japonaise", Chinese:"chinoise", Italian:"italienne", Spanish:"espagnole", Vietnamese:"vietnamienne", Filipino:"philippine", Malaysian:"malaisienne", Moroccan:"marocaine", Turkish:"turque", Greek:"grecque", Jamaican:"jamaïcaine", French:"française"};
 const toEn = k => { const x = FR_EN.find(([re]) => re.test(k)); return x ? {en: x[1], base: !!x[2]} : null; };
 function areaPrefs(){
@@ -946,7 +947,7 @@ async function loadIdeas(names){
     const prefs = areaPrefs(), maxPref = Math.max(1, ...Object.values(prefs));
     const haveEn = new Set(picked.map(x => x.en.toLowerCase()));
     const list = top.map((c, i) => {
-      const m = details[i]; if (!m) return null; S.ideaCache[m.idMeal] = m;
+      const m = details[i]; if (!m) return null; S.ideaCache[m.idMeal] = m; m.strArea = AREA_NORM[m.strArea] || m.strArea;
       if (known.has(key(m.strMeal))) return null;
       const ings = mealIngs(m);
       const hits = picked.filter(x => ings.some(g => g.n.toLowerCase().includes(x.en.toLowerCase().replace(/s$/, ""))));
