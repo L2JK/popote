@@ -465,8 +465,9 @@ function ingLine(i, factor=1){
     if (lead){ const p = parseIngredient(lead[1] + " " + lead[2]); if (p && p.q != null){ q = p.q*factor; u = p.u; n = p.n; } }
     else if (par && par[1]){ const v = parseQty(par[2]); if (v != null){ q = v*factor; u = par[3].trim(); n = par[1].trim(); if (q > 1 && /^[a-zà-ÿ]{3,}$/i.test(u) && !/[sx]$/i.test(u) && !/^(cm|ml|cl|kg|mg)$/i.test(u)) u += "s"; } }
   }
-  if (q != null && q > 1 && /^(sachet|gousse|bo[iî]te|pot|tranche|botte|pinc[ée]e|barquette|paquet|filet|brique|pav[ée]|t[eê]te)$/i.test(u)) u += "s";
-  return {q: fmtQty(q, u) + (u ? " " + u : ""), n};
+  const disp = fmtQty(q, u);
+  if (q != null && parseQty(disp) > 1 && /^(sachet|gousse|bo[iî]te|pot|tranche|botte|pinc[ée]e|barquette|paquet|filet|brique|pav[ée]|t[eê]te)$/i.test(u)) u += "s";
+  return {q: disp + (u ? " " + u : ""), n};
 }
 function ingToText(list){ return (list||[]).map(i => [i.q != null ? String(+i.q.toFixed(2)).replace(".", ",") : "", i.u, i.n].filter(Boolean).join(" ")).join("\n"); }
 function stars(n){ n = n||0; return "★".repeat(n) + '<span style="opacity:.25">' + "★".repeat(5-n) + "</span>"; }
