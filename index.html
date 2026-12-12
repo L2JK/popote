@@ -1284,7 +1284,7 @@ document.addEventListener("click", async e => {
   const curId = decodeURIComponent((location.hash.split("/")[2]) || "");
   const cur = () => S.recipes.find(r => r.id === curId);
   switch(act){
-    case "theme": { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; store.set("theme", t); break; }
+    case "theme": { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; store.set("themeOverride", t === sysTheme() ? null : t); break; }
     case "back": e.preventDefault(); if (history.length > 1) history.back(); else location.hash = "#/"; break;
     case "type": e.preventDefault(); S.fType = S.fType === v && location.hash.startsWith("#/recettes") ? "" : v; if (!location.hash.startsWith("#/recettes")){ S.fTags = []; S.fSeason = ""; S.q = ""; location.hash = "#/recettes"; } else render(); break;
     case "tag": e.preventDefault(); if (!location.hash.startsWith("#/recettes")){ S.fTags = [v]; S.fType = ""; S.fSeason = ""; S.q = ""; location.hash = "#/recettes"; } else { S.fTags = S.fTags.includes(v) ? S.fTags.filter(x => x !== v) : [...S.fTags, v]; render(); } break;
@@ -1721,8 +1721,15 @@ async function openCook(r){
 }
 
 /* ======================= Démarrage ======================= */
-const savedTheme = store.get("theme", null);
-document.documentElement.dataset.theme = savedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+// Thème : suit le téléphone (clair/sombre), y compris quand il change en cours de route.
+// Le bouton 🌙 permet un choix ponctuel, annulé dès que le téléphone change de mode.
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+const sysTheme = () => darkMQ.matches ? "dark" : "light";
+const applyTheme = () => { document.documentElement.dataset.theme = store.get("themeOverride", null) || sysTheme(); };
+applyTheme();
+const onSysTheme = () => { store.set("themeOverride", null); applyTheme(); };
+if (darkMQ.addEventListener) darkMQ.addEventListener("change", onSysTheme); else if (darkMQ.addListener) darkMQ.addListener(onSysTheme);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") applyTheme(); });
 backend = DEMO ? demoBackend() : firebaseBackend();
 window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", scrollY > 200), {passive: true});
 window.__popote = {recipes: () => S.recipes, save: r => backend.saveRecipe(r), compress: compressImage};
