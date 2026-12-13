@@ -225,6 +225,12 @@ mark.ing small{font:800 .72em var(--font);opacity:.75;margin-left:5px;white-spac
 .steps li::before{content:counter(s);position:absolute;left:0;top:0;width:34px;height:34px;border-radius:12px;background:var(--acc-soft);color:var(--acc-dark);display:grid;place-items:center;font:800 15px var(--font)}
 html[data-theme=dark] .steps li::before{color:var(--acc-light)}
 .note{background:#FFF6D9;color:#6B5200;border-radius:20px;padding:16px 18px;white-space:pre-wrap;font-weight:600}
+.cmts{display:flex;flex-direction:column;gap:10px}
+.cmt{position:relative;background:var(--surface);border-radius:18px;padding:12px 44px 12px 16px;box-shadow:var(--shadow);font-weight:600;white-space:pre-wrap}
+.cmt .d{font:700 12px var(--font);color:var(--muted);margin-bottom:2px}
+.cmt .x{position:absolute;top:8px;right:8px;border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px 8px}
+.cook .cm{margin-top:22px;background:var(--surface);border-radius:18px;padding:12px 16px;font-weight:600}
+.cook .cm b{display:block;font:800 13px var(--font);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:4px}
 html[data-theme=dark] .note{background:#2B2613;color:#F2D36B}
 .rate{display:flex;gap:4px}
 .rate button{border:0;background:none;font-size:28px;cursor:pointer;padding:0 2px;color:var(--surface3);transition:transform .15s}
@@ -809,6 +815,9 @@ function pageRecipe(id){
         <h3 class="lbl">Notre note</h3>
         <div class="rate">${[1,2,3,4,5].map(n => `<button class="${n <= (r.rating||0) ? "on" : ""}" data-act="rate" data-v="${n}" aria-label="${n} étoiles">★</button>`).join("")}</div>
         ${r.notes ? `<h3 class="lbl">Nos astuces</h3><div class="note">${esc(r.notes)}</div>` : ""}
+        <h3 class="lbl">💬 Nos commentaires</h3>
+        <div class="cmts">${(r.comments||[]).slice().reverse().map(c => `<div class="cmt"><div class="d">${esc(new Date(c.t).toLocaleDateString("fr-FR", {day: "numeric", month: "long", year: "numeric"}))}</div>${esc(c.text)}<button class="x" data-act="delcmt" data-v="${esc(c.id)}" data-r="${esc(id)}" aria-label="Supprimer le commentaire">×</button></div>`).join("")}
+          <button class="btn ghost" data-act="addcmt" data-v="${esc(id)}" style="align-self:flex-start">＋ Ajouter un commentaire</button></div>
       </div>
     </div>
     <div style="height:30px"></div>
@@ -1321,6 +1330,8 @@ document.addEventListener("click", async e => {
     case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
     case "unstaple": backend.savePantry({...S.pantry, known: pantryKnown(), staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
     case "restaple": S.have = S.have.filter(h => h !== canon(v)); saveHave(); backend.savePantry({...S.pantry, known: pantryKnown(), staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), v])]}); break;
+    case "addcmt": addComment(v); break;
+    case "delcmt": { const r = S.recipes.find(x => x.id === el.dataset.r); if (r && confirm("Supprimer ce commentaire ?")) backend.saveRecipe({...r, comments: (r.comments||[]).filter(c => c.id !== v), updatedAt: Date.now()}); break; }
     case "addstaple": promptSheet("Toujours dans le placard", "Ex. vinaigre, farine…", val => { const x = cleanName(String(val || "").trim()).toLowerCase(); if (x){ S.have = S.have.filter(h => h !== canon(x)); saveHave(); backend.savePantry({...S.pantry, known: [...new Set([...pantryKnown(), x])], staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), x])]}); } }); break;
     case "editocc": occSheet(v); break;
     case "ics": downloadIcs(S.occasions.find(o => o.id === v)); break;
@@ -1586,6 +1597,13 @@ function confirmSheet(title, sub, onOk){
   m.querySelector("#ok").onclick = async () => { closeModal(); await onOk(); };
   return true;
 }
+function addComment(id, title){
+  promptSheet(title || "Un commentaire pour la prochaine fois", "Ex. moins de piment, 5 min de cuisson en plus…", async txt => {
+    const r = S.recipes.find(x => x.id === id); if (!txt || !r) return;
+    try { await backend.saveRecipe({...r, comments: [...(r.comments||[]), {id: uid(), t: Date.now(), text: txt}], updatedAt: Date.now()}); toast("Commentaire ajouté 💬"); }
+    catch(err){ toast("Erreur : " + err.message); }
+  });
+}
 function promptSheet(title, ph, cb){
   const m = openModal(`<h2>${esc(title)}</h2><form id="pf"><input class="in" id="pv-in" placeholder="${esc(ph)}" autofocus><button class="btn wide" style="margin-top:12px">Ajouter</button></form>`);
   m.querySelector("#pf").onsubmit = e => { e.preventDefault(); cb(m.querySelector("#pv-in").value.trim()); closeModal(); };
@@ -1704,6 +1722,7 @@ async function openCook(r){
     box.innerHTML = `<div class="hd"><button class="iconbtn" id="cx" aria-label="Fermer">${I.x}</button><div class="prog">${r.steps.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div><button class="allbtn" id="ca">🧾 Ingrédients</button></div>
       <div class="mid fade"><div class="n">Étape ${i+1} sur ${r.steps.length} · ${sv} pers.</div><div class="st">${hlStep(r, r.steps[i], factor, true)}</div>${(r.stepPhotos||[])[i] ? `<img class="cimg" src="${esc(r.stepPhotos[i])}" alt="">` : ""}
         ${(b => b ? `<div class="row" style="margin-top:22px">${b}</div>` : "")(timerBtns(r.steps[i], r.title + " · étape " + (i+1), "btn ink"))}
+        ${i === 0 && (r.comments||[]).length ? `<div class="cm"><b>💬 À se rappeler</b>${(r.comments||[]).map(c => esc(c.text)).join("<br>")}</div>` : ""}
         ${need.length ? `<div class="need"><h4>Pour cette étape</h4><div class="ingc">${need.map(chip).join("")}</div></div>` : ""}</div>
       <div class="ft"><button class="btn ghost" id="cp" ${i === 0 ? 'style="visibility:hidden"' : ""}>Précédente</button>
       <button class="btn" id="cn">${i === r.steps.length - 1 ? "Bon appétit ! 🎉" : "Suivante"}</button></div>
@@ -1714,7 +1733,7 @@ async function openCook(r){
     box.querySelector("#ca").onclick = () => { showAll = !showAll; draw(); };
     const px = box.querySelector("#cpx"); if (px) px.onclick = () => { showAll = false; draw(); };
     box.querySelector("#cp").onclick = () => { i = Math.max(0, i-1); draw(); };
-    box.querySelector("#cn").onclick = () => { if (i === r.steps.length - 1) close(); else { i++; draw(); } };
+    box.querySelector("#cn").onclick = () => { if (i === r.steps.length - 1){ close(); setTimeout(() => addComment(r.id, "Bon appétit ! Une remarque pour la prochaine fois ?"), 250); } else { i++; draw(); } };
   };
   const close = () => { box.remove(); document.body.classList.remove("immersive"); keepAwake(false); };
   draw();
