@@ -174,10 +174,10 @@ html[data-theme=dark] .tag-type{color:var(--acc-light)!important}
 
 /* ---------- bottom nav (floating glass) ---------- */
 nav.tabs{position:fixed;left:50%;bottom:calc(14px + var(--safe-b));transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:2px;padding:6px;background:var(--nav);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);border-radius:999px;box-shadow:0 12px 34px rgba(40,20,5,.16),inset 0 0 0 1px rgba(127,127,127,.14)}
-nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 14px;font:700 11px var(--font);color:var(--muted);border-radius:999px;min-width:62px}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 5px;font:700 11px var(--font);color:var(--muted);border-radius:999px;min-width:56px}
 nav.tabs a svg{width:23px;height:23px}
 nav.tabs a.on{color:var(--acc)}
-nav.tabs a.plus{background:var(--acc);color:#fff;width:52px;height:52px;min-width:0;padding:0;justify-content:center;margin:0 4px;box-shadow:0 6px 16px rgba(23,138,90,.4)}
+nav.tabs a.plus{background:var(--acc);color:#fff;width:48px;height:48px;min-width:0;padding:0;justify-content:center;margin:0 3px;box-shadow:0 6px 16px rgba(23,138,90,.4)}
 nav.tabs a.plus svg{width:26px;height:26px}
 @media(max-width:420px){nav.tabs a{min-width:54px;padding:7px 9px;font-size:10px}}
 body.immersive nav.tabs{display:none}
@@ -266,6 +266,9 @@ html[data-theme=dark] .occ .d{color:var(--acc-light)}
 .occ .t small{color:var(--muted);font-weight:600}
 .stack{display:grid;gap:12px}
 .ih{font:800 15px var(--font);margin:18px 0 8px}
+.wkh{flex:none;width:22px;text-align:center;font-size:20px;line-height:1;color:var(--faint);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;padding:10px 0}
+.wkt{display:inline-block;font:800 11px var(--font);padding:2px 8px;border-radius:999px}
+.wk-over{outline:2px dashed var(--acc);outline-offset:2px}
 .seg{display:flex;gap:4px;background:var(--surface2);border-radius:999px;padding:4px;margin:2px 0 18px}
 .seg a{flex:1;text-align:center;padding:9px 4px;border-radius:999px;font:700 14px var(--font);color:var(--muted);text-decoration:none;white-space:nowrap}
 .seg a.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
@@ -515,6 +518,7 @@ const I = {
   home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
   book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5 2.5 2.5 0 0 0 6.5 24"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/></svg>',
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',
   fridge:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M5 10h14M9 6v1M9 13v3"/></svg>',
   bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
@@ -678,6 +682,7 @@ function nav(route){
     ${a("#/", I.home, "Accueil", route === "")}
     ${a("#/recettes", I.book, "Recettes", route === "recettes")}
     <a href="#/edit/new" class="plus" aria-label="Ajouter une recette">${I.plus}</a>
+    ${a("#/semaine", I.cal, "Semaine", route === "semaine")}
     ${a("#/frigo", I.fridge, "Idées", route === "frigo")}
     ${a("#/rappels", I.bell, "Rappels", route === "rappels")}
   </nav>`;
@@ -1249,7 +1254,7 @@ function pageInspi(){
     <div id="insp-res">${inspResults()}</div>`;
 }
 /* ======================= Idées : onglets, À découvrir, bilan, semaine ======================= */
-const ideasTabs = cur => `<div class="seg">${[["frigo", "🧊 Le frigo"], ["inspi", "✨ Une idée"], ["semaine", "📅 La semaine"]].map(([r, l]) => `<a href="#/${r}" class="${cur === r ? "on" : ""}">${l}</a>`).join("")}</div>`;
+const ideasTabs = cur => `<div class="seg">${[["frigo", "🧊 Le frigo"], ["inspi", "✨ Une idée"]].map(([r, l]) => `<a href="#/${r}" class="${cur === r ? "on" : ""}">${l}</a>`).join("")}</div>`;
 function discoverBlock(){
   if (!S.inspireWeb || S.inspireWeb.sig !== inspireSig()) setTimeout(() => loadInspireWeb().then(() => { if (location.hash.startsWith("#/frigo")) render(); }), 0);
   const web = S.inspireWeb && S.inspireWeb.list || []; if (!web.length) return "";
@@ -1323,22 +1328,44 @@ function wkPicker(k){
   m.querySelector("#wkq").oninput = draw; draw();
 }
 function tonightCard(){
-  const rs = dayIds(weekMap()[dayKey(new Date())]).map(recById).sort((a, b) => isPlat(b) - isPlat(a)); if (!rs.length) return "";
+  const rs = dayIds(weekMap()[dayKey(new Date())]).map(recById).sort((a, b) => wkOrd(a) - wkOrd(b)); if (!rs.length) return "";
   const main = rs.find(isPlat) || rs[0];
   return `<a class="card" href="#/recette/${esc(main.id)}" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">📅</span><div style="flex:1;min-width:0"><b>Aujourd'hui : ${esc(rs.map(r => r.title).join(" + "))}</b><div class="muted" style="font-size:14px;font-weight:600">Au menu de la semaine</div></div><span style="font-size:22px;opacity:.5">›</span></a>`;
+}
+const wkOrd = r => { const i = TYPES.findIndex(t => t.id === (isPlat(r) ? "plat" : r.type)); return i < 0 ? 99 : i; };
+// Glisser-déposer (doigt ou souris) : on attrape la poignée ⠿ et on lâche sur un autre jour.
+function bindWeekDnD(){
+  document.querySelectorAll("[data-wkdrag]").forEach(h => h.onpointerdown = ev => {
+    ev.preventDefault();
+    const row = h.closest("[data-wkitem]"), from = row.dataset.k, id = row.dataset.r, rect = row.getBoundingClientRect(), dy = ev.clientY - rect.top;
+    const ghost = row.cloneNode(true);
+    ghost.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;margin:0;z-index:99;pointer-events:none;opacity:.95;background:var(--surface);border-radius:14px;box-shadow:var(--shadow-lg);padding:6px`;
+    document.body.appendChild(ghost); row.style.opacity = ".3";
+    let over = null, lastY = ev.clientY, timer = setInterval(() => { if (lastY < 90) scrollBy(0, -14); else if (lastY > innerHeight - 140) scrollBy(0, 14); }, 30);
+    const move = e => { lastY = e.clientY; ghost.style.top = (e.clientY - dy) + "px"; const el = document.elementFromPoint(e.clientX, e.clientY), day = el && el.closest("[data-wkday]"); if (over && over !== day) over.classList.remove("wk-over"); over = day; if (day && day.dataset.wkday !== from) day.classList.add("wk-over"); };
+    const up = () => {
+      clearInterval(timer); removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      ghost.remove(); row.style.opacity = ""; if (over) over.classList.remove("wk-over");
+      const to = over && over.dataset.wkday;
+      if (to && to !== from){ const w = {...weekMap()}; w[from] = dayIds(w[from]).filter(x => x !== id); if (!dayIds(w[to]).includes(id)) w[to] = [...dayIds(w[to]), id]; saveWeek(w); toast("Déplacée ✅"); }
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  });
 }
 function pageSemaine(){
   const w = weekMap(), days = weekDays(), today = dayKey(new Date());
   const DN = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
   const any = days.some(d => dayIds(w[dayKey(d)]).length);
-  const item = (k, r) => `<div style="display:flex;align-items:center;gap:10px;margin-top:8px">
-      <a href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none"><div class="thumb" style="--g:${typeOf(r.type).g};--gl:${typeOf(r.type).gl};width:46px;height:46px;aspect-ratio:auto;border-radius:12px;flex:none">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : `<span class="em" style="font-size:24px">${esc(r.emoji || "🍝")}</span>`}</div><b style="font-size:14px;line-height:1.25">${esc(r.title)}</b></a>
-      ${isPlat(r) ? `<button class="iconbtn" data-act="wk-swap" data-v="${k}" data-r="${esc(r.id)}" aria-label="Autre idée de plat">🔄</button>` : ""}<button class="iconbtn" data-act="wk-del" data-v="${k}" data-r="${esc(r.id)}" aria-label="Retirer">×</button></div>`;
-  const row = d => { const k = dayKey(d), rs = dayIds(w[k]).map(recById).sort((a, b) => isPlat(b) - isPlat(a)); const lbl = k === today ? "Aujourd'hui" : DN[d.getDay()] + " " + d.getDate();
-    return `<div class="card" style="padding:10px 12px">
+  const item = (k, r) => { const ty = typeOf(isPlat(r) ? "plat" : r.type), lab = {plat: "Plat", dessert: "Dessert", petitdej: "Petit-déj & goûter", entree: "Entrée", apero: "Apéro"}[isPlat(r) ? "plat" : r.type] || ty.label;
+    return `<div data-wkitem data-k="${k}" data-r="${esc(r.id)}" style="display:flex;align-items:center;gap:8px;margin-top:8px">
+      <span class="wkh" data-wkdrag role="button" aria-label="Déplacer vers un autre jour">⠿</span>
+      <a href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none"><div class="thumb" style="--g:${ty.g};--gl:${ty.gl};width:46px;height:46px;aspect-ratio:auto;border-radius:12px;flex:none">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : `<span class="em" style="font-size:24px">${esc(r.emoji || ty.emoji)}</span>`}</div><div style="min-width:0"><span class="wkt" style="color:${ty.c};background:${ty.c}22">${ty.emoji} ${lab}</span><b style="display:block;font-size:14px;line-height:1.25;margin-top:3px">${esc(r.title)}</b></div></a>
+      ${isPlat(r) ? `<button class="iconbtn" data-act="wk-swap" data-v="${k}" data-r="${esc(r.id)}" aria-label="Autre idée de plat">🔄</button>` : ""}<button class="iconbtn" data-act="wk-del" data-v="${k}" data-r="${esc(r.id)}" aria-label="Retirer">×</button></div>`; };
+  const row = d => { const k = dayKey(d), rs = dayIds(w[k]).map(recById).sort((a, b) => wkOrd(a) - wkOrd(b)); const lbl = k === today ? "Aujourd'hui" : DN[d.getDay()] + " " + d.getDate();
+    return `<div class="card" data-wkday="${k}" style="padding:10px 12px">
       <div style="display:flex;align-items:center;gap:10px"><b style="flex:1;font-size:14px">${lbl}${rs.length ? "" : ' <span class="muted" style="font-weight:600;font-size:13px;margin-left:6px">Rien de prévu</span>'}</b>${rs.some(isPlat) ? "" : `<button class="iconbtn" data-act="wk-swap" data-v="${k}" aria-label="Une idée de plat">✨</button>`}<button class="iconbtn" data-act="wk-pick" data-v="${k}" aria-label="Ajouter une recette">＋</button></div>
       ${rs.map(r => item(k, r)).join("")}</div>`; };
-  return topbar() + ideasTabs("semaine") + `<div class="greet" style="margin-bottom:6px"><h1>📅 <em>Notre semaine</em></h1></div>
+  return topbar() + `<div class="greet" style="margin-bottom:6px"><h1>📅 <em>Notre semaine</em></h1></div>
     <p class="muted" style="margin:0 0 14px;font-weight:600">Les 7 prochains jours, partagés à deux. ＋ pour ajouter ce que vous voulez (plat, dessert, goûter…), ✨ pour une idée de plat, 🔄 pour changer de plat. En semaine, les idées privilégient 30 min max.</p>
     <div class="stack" style="gap:8px">${days.map(row).join("")}</div>
     <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap">
@@ -1421,7 +1448,7 @@ function render(){
     case "compte": html = pageCompte(); break;
     default: html = pageHome();
   }
-  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(["recette","archives"].includes(route) ? "recettes" : ["idee", "inspi", "semaine"].includes(route) ? "frigo" : route || ""));
+  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(["recette","archives"].includes(route) ? "recettes" : ["idee", "inspi"].includes(route) ? "frigo" : route || ""));
   if (active && document.getElementById(active) && ["q","fq","iq"].includes(active)){ const el = document.getElementById(active); el.focus(); try { el.setSelectionRange(caret, caret); } catch(e){} }
   bindInputs();
 }
@@ -1436,6 +1463,7 @@ window.addEventListener("hashchange", () => {
 });
 
 function bindInputs(){
+  if (document.querySelector("[data-wkdrag]")) bindWeekDnD();
   const q = $("#q"); if (q) q.oninput = e => { S.q = e.target.value; const list = filtered(); const res = $("#results"); if (res) res.innerHTML = list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<div class="empty"><div class="e">🔍</div><h3>Aucune recette trouvée</h3></div>`; const c = document.querySelector(".sec h2.muted"); if (c) c.textContent = list.length + " recette" + (list.length > 1 ? "s" : ""); };
   const iq = $("#iq"); if (iq) iq.oninput = e => { S.insp.ing = e.target.value; saveInsp(); const res = $("#insp-res"); if (res) res.innerHTML = inspResults(); };
   const fq = $("#fq"); if (fq) fq.oninput = e => { S.frigoQ = e.target.value; render(); };
