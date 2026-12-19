@@ -1323,7 +1323,7 @@ function wkPicker(k){
   m.querySelector("#wkq").oninput = draw; draw();
 }
 function tonightCard(){
-  const rs = dayIds(weekMap()[dayKey(new Date())]).map(recById); if (!rs.length) return "";
+  const rs = dayIds(weekMap()[dayKey(new Date())]).map(recById).sort((a, b) => isPlat(b) - isPlat(a)); if (!rs.length) return "";
   const main = rs.find(isPlat) || rs[0];
   return `<a class="card" href="#/recette/${esc(main.id)}" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">📅</span><div style="flex:1;min-width:0"><b>Aujourd'hui : ${esc(rs.map(r => r.title).join(" + "))}</b><div class="muted" style="font-size:14px;font-weight:600">Au menu de la semaine</div></div><span style="font-size:22px;opacity:.5">›</span></a>`;
 }
@@ -1334,7 +1334,7 @@ function pageSemaine(){
   const item = (k, r) => `<div style="display:flex;align-items:center;gap:10px;margin-top:8px">
       <a href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none"><div class="thumb" style="--g:${typeOf(r.type).g};--gl:${typeOf(r.type).gl};width:46px;height:46px;aspect-ratio:auto;border-radius:12px;flex:none">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : `<span class="em" style="font-size:24px">${esc(r.emoji || "🍝")}</span>`}</div><b style="font-size:14px;line-height:1.25">${esc(r.title)}</b></a>
       ${isPlat(r) ? `<button class="iconbtn" data-act="wk-swap" data-v="${k}" data-r="${esc(r.id)}" aria-label="Autre idée de plat">🔄</button>` : ""}<button class="iconbtn" data-act="wk-del" data-v="${k}" data-r="${esc(r.id)}" aria-label="Retirer">×</button></div>`;
-  const row = d => { const k = dayKey(d), rs = dayIds(w[k]).map(recById); const lbl = k === today ? "Aujourd'hui" : DN[d.getDay()] + " " + d.getDate();
+  const row = d => { const k = dayKey(d), rs = dayIds(w[k]).map(recById).sort((a, b) => isPlat(b) - isPlat(a)); const lbl = k === today ? "Aujourd'hui" : DN[d.getDay()] + " " + d.getDate();
     return `<div class="card" style="padding:10px 12px">
       <div style="display:flex;align-items:center;gap:10px"><b style="flex:1;font-size:14px">${lbl}${rs.length ? "" : ' <span class="muted" style="font-weight:600;font-size:13px;margin-left:6px">Rien de prévu</span>'}</b>${rs.some(isPlat) ? "" : `<button class="iconbtn" data-act="wk-swap" data-v="${k}" aria-label="Une idée de plat">✨</button>`}<button class="iconbtn" data-act="wk-pick" data-v="${k}" aria-label="Ajouter une recette">＋</button></div>
       ${rs.map(r => item(k, r)).join("")}</div>`; };
