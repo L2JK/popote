@@ -266,6 +266,9 @@ html[data-theme=dark] .occ .d{color:var(--acc-light)}
 .occ .t small{color:var(--muted);font-weight:600}
 .stack{display:grid;gap:12px}
 .ih{font:800 15px var(--font);margin:18px 0 8px}
+.seg{display:flex;gap:4px;background:var(--surface2);border-radius:999px;padding:4px;margin:2px 0 18px}
+.seg a{flex:1;text-align:center;padding:9px 4px;border-radius:999px;font:700 14px var(--font);color:var(--muted);text-decoration:none;white-space:nowrap}
+.seg a.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
 .log{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .log .ic{width:40px;height:40px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;font-size:19px;flex:none}
 .log b{font-weight:700}
@@ -368,9 +371,11 @@ const TYPES = [
   {id:"boisson", label:"Boissons",  emoji:"🍹", c:"#2E7CF6", soft:"#E3EEFE", g:"linear-gradient(135deg,#CFE2FF,#5E9BFA)", gl:"linear-gradient(135deg,#FFE6CF,#FFB27D)"}
 ];
 const TAGS = [
-  {id:"Favorite",e:"❤️"},{id:"Rapide",e:"⚡"},{id:"Végé",e:"🌱"},
-  {id:"Gourmand",e:"😋"},{id:"Réconfort",e:"🧣"},{id:"Anniversaire",e:"🎂"},{id:"Pour recevoir",e:"🥂"},{id:"Batch cooking",e:"📦"},{id:"Pour les petits",e:"🧒"}
+  {id:"Favorite",e:"❤️"},{id:"Rapide",e:"⚡",auto:1},{id:"Végé",e:"🌱"},
+  {id:"Réconfort",e:"🧣"},{id:"Pour recevoir",e:"🥂"},{id:"Batch cooking",e:"📦"},{id:"Pour les petits",e:"🧒"}
 ];
+// « Rapide » se calcule tout seul : 30 min ou moins.
+const hasTag = (r, t) => t === "Rapide" ? !!r.time && r.time <= 30 : (r.tags||[]).includes(t);
 const EMOJIS = ["🍝","🍲","🥘","🍛","🍜","🥗","🍕","🌮","🍔","🥙","🍣","🍱","🥟","🍗","🐟","🥩","🥚","🧀","🥖","🥐","🥞","🧇","🍰","🎂","🍮","🍪","🍫","🍩","🥧","🍨","🍓","🍋","🥑","🍄","🥕","🫒","🍹","🍵","☕","🍷"];
 const UNITS = ["kg","g","mg","l","cl","ml","dl","c.à.s","c.à.c","cuillère à soupe","cuillères à soupe","cuillère à café","cuillères à café","pincée","pincées","gousse","gousses","boîte","boîtes","sachet","sachets","tranche","tranches","botte","bottes","brin","brins","feuille","feuilles","pot","pots","verre","verres","tasse","tasses","noix","filet","pavé","pavés","noisette","noisettes"];
 const OCC_EMOJIS = ["🎂","🎄","💝","🥂","🎉","🐣","🎃","☀️","🏡","⭐"];
@@ -673,7 +678,7 @@ function nav(route){
     ${a("#/", I.home, "Accueil", route === "")}
     ${a("#/recettes", I.book, "Recettes", route === "recettes")}
     <a href="#/edit/new" class="plus" aria-label="Ajouter une recette">${I.plus}</a>
-    ${a("#/frigo", I.fridge, "Frigo", route === "frigo")}
+    ${a("#/frigo", I.fridge, "Idées", route === "frigo")}
     ${a("#/rappels", I.bell, "Rappels", route === "rappels")}
   </nav>`;
 }
@@ -706,7 +711,7 @@ function pageHome(){
   const hello = h < 11 ? "Bonjour" : h < 18 ? "Coucou" : "Bonsoir";
   const prompt = h < 11 ? "un bon petit-déj\u00a0?" : h < 15 ? "on mange quoi\u00a0?" : h < 18 ? "un petit goûter\u00a0?" : "on cuisine quoi ce soir\u00a0?";
   const upcoming = S.occasions.map(o => ({...o, d: nextDate(o.day, o.month)})).sort((a,b) => a.d - b.d)[0];
-  const byTag = tag => S.recipes.filter(r => (r.tags||[]).includes(tag));
+  const byTag = tag => S.recipes.filter(r => hasTag(r, tag));
   const recent = [...S.recipes].sort((a,b) => (b.createdAt||0) - (a.createdAt||0)).slice(0,8);
   const most = [...S.recipes].sort((a,b) => (b.cooked||0) - (a.cooked||0)).slice(0,8);
   const rail = list => `<div class="rail">${list.map(card).join("")}</div>`;
@@ -727,10 +732,10 @@ function pageHome(){
     <div class="greet fade"><div class="date">${new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}</div>
       <h1>${hello} 👋<br><em>${prompt}</em></h1></div>
     <a class="search" href="#/recettes">${I.search}<input placeholder="Chercher une recette, un ingrédient…" readonly style="cursor:pointer"></a>
-    <a class="card" href="#/inspi" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">✨</span><div style="flex:1;min-width:0"><b>Besoin d'inspiration ?</b><div class="muted" style="font-size:14px;font-weight:600">Quelques questions, et on vous propose des recettes</div></div><span style="font-size:22px;opacity:.5">›</span></a>
+    ${tonightCard()}<a class="card" href="#/inspi" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">✨</span><div style="flex:1;min-width:0"><b>Besoin d'inspiration ?</b><div class="muted" style="font-size:14px;font-weight:600">Quelques questions, et on vous propose des recettes</div></div><span style="font-size:22px;opacity:.5">›</span></a>
     <div style="margin-top:20px">${hero}</div>
     <div class="sec"><h2>Envie de…</h2></div>
-    <div class="cats">${TYPES.map(t => `<button class="cat" style="--c-soft:${t.soft}" data-act="type" data-v="${t.id}"><span class="e">${t.emoji}</span>${t.label}<small>${(n => n + " recette" + (n > 1 ? "s" : ""))(S.recipes.filter(r => r.type === t.id).length)}</small></button>`).join("")}</div>
+    <div class="cats">${TYPES.filter(t => S.recipes.some(r => r.type === t.id)).map(t => `<button class="cat" style="--c-soft:${t.soft}" data-act="type" data-v="${t.id}"><span class="e">${t.emoji}</span>${t.label}<small>${(n => n + " recette" + (n > 1 ? "s" : ""))(S.recipes.filter(r => r.type === t.id).length)}</small></button>`).join("")}</div>
     ${byTag("Favorite").length ? `<div class="sec"><h2>❤️ Nos favorites</h2><a href="#/recettes" data-act="tag" data-v="Favorite">Tout voir</a></div>${rail(byTag("Favorite"))}` : ""}
     ${(l => l.length ? `<div class="sec"><h2>${seasonOf(seasonNow()).e} De saison</h2><a href="#/recettes" data-act="season" data-v="${seasonNow()}">Tout voir</a></div>${rail(l)}` : "")(S.recipes.filter(r => (r.seasons||[]).includes(seasonNow())))}
     ${byTag("Rapide").length ? `<div class="sec"><h2>⚡ En 30 min max</h2><a href="#/recettes" data-act="tag" data-v="Rapide">Tout voir</a></div>${rail(byTag("Rapide"))}` : ""}
@@ -739,7 +744,7 @@ function pageHome(){
   `;
 }
 function emptyState(){
-  return `<div class="empty card" style="margin-top:20px"><div class="e">🍳</div><h3>Votre livre de recettes est vide</h3>
+  return `<div class="empty card" style="margin-top:20px"><div class="e">🍳</div><h3>Notre livre de recettes est vide</h3>
     <p>Chargez vos ${STARTER.length > 1 ? STARTER.length + " premières recettes" : "première recette"} pour démarrer, puis ajoutez les suivantes.</p>
     <div class="row" style="justify-content:center;margin-top:16px"><button class="btn" data-act="seed">🍫 Charger nos recettes</button><a class="btn ghost" href="#/edit/new">${I.plus} Ajouter une recette</a></div></div>`;
 }
@@ -747,7 +752,7 @@ function filtered(){
   const q = key(S.q);
   return S.recipes.filter(r => {
     if (S.fType && r.type !== S.fType) return false;
-    if (S.fTags.length && !S.fTags.every(t => (r.tags||[]).includes(t))) return false;
+    if (S.fTags.length && !S.fTags.every(t => hasTag(r, t))) return false;
     if (S.fSeason && !(r.seasons||[]).includes(S.fSeason)) return false;
     if (q){
       const hay = key(r.title + " " + (r.ingredients||[]).map(i => i.n).join(" ") + " " + (r.tags||[]).join(" "));
@@ -763,7 +768,7 @@ function pageList(){
     <label class="search">${I.search}<input id="q" placeholder="Chercher une recette, un ingrédient…" value="${esc(S.q)}" autocomplete="off"></label>
     <div class="chips" style="margin-top:16px">
       <button class="chip ${!S.fType ? "on" : ""}" data-act="type" data-v="">Tout</button>
-      ${TYPES.map(t => `<button class="chip ${S.fType === t.id ? "on" : ""}" data-act="type" data-v="${t.id}">${t.emoji} ${t.label}</button>`).join("")}
+      ${TYPES.filter(t => S.recipes.some(r => r.type === t.id)).map(t => `<button class="chip ${S.fType === t.id ? "on" : ""}" data-act="type" data-v="${t.id}">${t.emoji} ${t.label}</button>`).join("")}
     </div>
     <div class="chips" style="margin-top:6px">
       ${TAGS.map(t => `<button class="chip acc ${S.fTags.includes(t.id) ? "on" : ""}" data-act="tag" data-v="${t.id}">${t.e} ${t.id}</button>`).join("")}
@@ -797,14 +802,14 @@ function pageRecipe(id){
       <a class="iconbtn" href="#/edit/${esc(id)}" aria-label="Modifier">${I.edit}</a></span></div>
   </div>
   <div class="dcard fade">
-    <div class="row" style="gap:6px;margin-bottom:10px"><span class="tag tag-type">${t.emoji} ${t.label.replace(/s$/,"")}</span>${(r.tags||[]).filter(x => x !== "Favorite").map(x => `<span class="tag">${(TAGS.find(y => y.id === x)||{}).e || ""} ${esc(x)}</span>`).join("")}${(r.seasons||[]).map(x => `<span class="tag">${seasonOf(x).e || ""} ${esc(seasonOf(x).label || x)}</span>`).join("")}</div>
+    <div class="row" style="gap:6px;margin-bottom:10px"><span class="tag tag-type">${t.emoji} ${t.label.replace(/s$/,"")}</span>${[...(r.tags||[]).filter(x => x !== "Favorite" && TAGS.some(y => y.id === x && !y.auto)), ...(hasTag(r, "Rapide") ? ["Rapide"] : [])].map(x => `<span class="tag">${(TAGS.find(y => y.id === x)||{}).e || ""} ${esc(x)}</span>`).join("")}${(r.seasons||[]).map(x => `<span class="tag">${seasonOf(x).e || ""} ${esc(seasonOf(x).label || x)}</span>`).join("")}</div>
     <h1>${esc(r.title)}</h1>
     <div class="facts">
       ${r.time ? `<div class="fact"><span class="i">⏱</span><div><b>${esc(r.time)} min</b><small>au total</small></div></div>` : ""}
       <div class="fact"><span class="i">🔁</span><div><b>${r.cooked || 0} fois</b><small>${r.lastCooked ? "dernière : " + new Date(r.lastCooked).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}) : "cuisinée"}</small></div></div>
       ${occ.map(o => `<div class="fact"><span class="i">${esc(o.emoji || "🎂")}</span><div><b>${o.day} ${MONTHS[o.month-1]}</b><small>${esc(o.title)}</small></div></div>`).join("")}
     </div>
-    ${r.archived ? `<div style="margin:16px 0 0;padding:12px 14px;border-radius:14px;background:rgba(127,127,127,.12);font-size:14px">🗄️ Recette archivée : testée, pas gardée. Elle ne s'affiche plus dans vos recettes, le frigo ni l'accueil.</div>` : ""}
+    ${r.archived ? `<div style="margin:16px 0 0;padding:12px 14px;border-radius:14px;background:rgba(127,127,127,.12);font-size:14px">🗄️ Recette archivée : testée, pas gardée. Elle ne s'affiche plus dans nos recettes, les idées ni l'accueil.</div>` : ""}
     <div class="row" style="margin:18px 0 6px">
       <button class="btn" data-act="cook" data-v="${esc(id)}">${I.play} Mode cuisine</button>
       <button class="btn ghost" data-act="cooked" data-v="${esc(id)}">✅ On l'a refaite !</button>
@@ -855,7 +860,7 @@ function pageEdit(id){
       <div class="hint">Sur un site de recettes, appuie longuement sur la photo puis « Copier le lien de l'image ».</div></div>
     <div class="field"><label>Nom de la recette</label><input class="in" id="f-title" value="${esc(draft.title)}" placeholder="Ex. Lasagnes de Mamie"></div>
     <div class="field"><label>Catégorie</label><div class="chips wrap-c">${TYPES.map(x => `<button type="button" class="chip ${draft.type === x.id ? "on" : ""}" data-act="ftype" data-v="${x.id}">${x.emoji} ${x.label.replace(/s$/,"")}</button>`).join("")}</div></div>
-    <div class="field"><label>Étiquettes</label><div class="chips wrap-c">${TAGS.map(x => `<button type="button" class="chip acc ${draft.tags.includes(x.id) ? "on" : ""}" data-act="ftag" data-v="${x.id}">${x.e} ${x.id}</button>`).join("")}</div></div>
+    <div class="field"><label>Étiquettes</label><div class="chips wrap-c">${TAGS.filter(x => !x.auto).map(x => `<button type="button" class="chip acc ${draft.tags.includes(x.id) ? "on" : ""}" data-act="ftag" data-v="${x.id}">${x.e} ${x.id}</button>`).join("")}</div></div>
     <div class="field"><label>Saison</label><div class="chips wrap-c">${SEASONS.map(x => `<button type="button" class="chip acc ${(draft.seasons||[]).includes(x.id) ? "on" : ""}" data-act="fseason" data-v="${x.id}">${x.e} ${x.label}</button>`).join("")}</div>
       <div class="hint">Rien de coché : la recette se fait toute l'année.</div></div>
     <div class="two">
@@ -914,7 +919,7 @@ function pageFrigo(){
         ${x.miss.length ? `<div class="miss">Il manque : ${x.miss.map(i => esc(cleanName(i.n))).join(", ")}</div>` : `<div class="miss" style="color:var(--basil)">Tout est là, c'est parti !</div>`}
         <div class="pbar"><i style="width:${Math.round(x.pct*100)}%"></i></div></div>
       ${x.miss.length ? `<button class="iconbtn" data-act="courses-miss" data-v="${esc(x.r.id)}" data-miss="${esc(JSON.stringify(x.miss.map(i => i.n)))}" aria-label="Ajouter aux courses">🛒</button>` : ""}</a>`;
-  return topbar() + `
+  return topbar() + ideasTabs("frigo") + `
     <div class="greet" style="margin-bottom:6px"><h1>Avec ce qu'on a,<br><em>on cuisine quoi&nbsp;?</em></h1></div>
     <p class="muted" style="margin:0 0 16px;font-weight:600">Dites ce que vous avez sous la main maintenant, on vous montre les recettes possibles. La sélection est gardée quelques heures, puis on repart de zéro.</p>
     <form class="search" id="frigoForm">${I.search}<input id="fq" placeholder="J'ai… (ex. oeufs, citron)" value="${esc(S.frigoQ)}" autocomplete="off"></form>
@@ -924,9 +929,9 @@ function pageFrigo(){
     <div class="chips wrap-c">${sugg.map(x => `<button class="chip" data-act="have" data-v="${esc(x.k)}">+ ${esc(x.n)}</button>`).join("")}
       ${q && !isStaple(q) && !all.some(x => x.k === q) ? `<button class="chip ok" data-act="have" data-v="${esc(q)}">+ ${esc(S.frigoQ)}</button>` : ""}</div>
     <div class="sec"><h2>🍳 On peut faire</h2></div>
-    ${ready.length ? `<div class="stack">${ready.map(resCard).join("")}</div>` : `<div class="card muted" style="font-weight:600">${have.size ? "Rien de complet pour l'instant. Regardez juste en dessous !" : "Ajoutez quelques ingrédients pour voir les idées 👆, ou inspirez-vous juste en dessous pour les courses."}</div>`}
+    ${ready.length ? `<div class="stack">${ready.map(resCard).join("")}</div>` : `<div class="card muted" style="font-weight:600">${have.size ? "Rien de complet pour l'instant. Regardez juste en dessous !" : "Ajoutez quelques ingrédients pour voir les recettes possibles 👆. Pas d'idée ? Essayez ✨ Une idée, juste au-dessus."}</div>`}
     ${almost.length ? `<div class="sec"><h2>🛒 Presque !</h2></div><div class="stack">${almost.map(resCard).join("")}</div>` : ""}
-    ${have.size ? withBlock(scored.filter(x => !ready.includes(x) && !almost.includes(x))) + planBar() : inspireBlock()}
+    ${have.size ? withBlock(scored.filter(x => !ready.includes(x) && !almost.includes(x))) + planBar() : discoverBlock()}
     ${have.size && ready.length < 3 ? ideasBlock([...have].filter(k => !isStaple(k)).map(k => nameOf(k).replace(/\s*\([^)]*\)/g, ""))) : ""}
     <div class="sec"><h2 style="font-size:18px">🧂 Toujours dans le placard</h2></div>
     <p class="muted" style="margin:-6px 0 10px;font-weight:600;font-size:14px">Cochés : on considère que vous en avez toujours, ils ne sont ni proposés ni comptés comme manquants. Touchez pour cocher ou décocher.</p>
@@ -1019,10 +1024,10 @@ function ideasBlock(names){
         ${x.missing ? `<div class="miss">À acheter : ${esc(x.missList.slice(0, 4).join(", "))}${x.missing > 4 ? " +" + (x.missing - 4) : ""}</div>` : `<div class="miss" style="color:var(--basil)">Rien à acheter (hors épices)</div>`}
         ${x.pref >= .3 && AREA_ADJ[x.m.strArea] ? `<div class="miss">Vous aimez la cuisine ${AREA_ADJ[x.m.strArea]}</div>` : ""}</div></a>`;
   const now = st.list.filter(x => x.missing === 0).slice(0, 4), shop = st.list.filter(x => x.missing > 0).sort((a, b) => a.missing - b.missing || b.score - a.score).slice(0, 4);
-  const intro = `<p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Recettes trouvées sur le web, en anglais, en privilégiant les cuisines de vos recettes. Si vous aimez, ajoutez-la à Popote en un geste.</p>`;
-  return st.status === "loading" ? `<div class="sec"><h2>💡 Idées à tester</h2></div><div class="card muted" style="font-weight:600">On cherche des idées… 🔎</div>`
-    : `<div class="sec"><h2>💡 À tester avec ce que vous avez</h2></div>${intro}${now.length ? `<div class="stack">${now.map(card).join("")}</div>` : `<div class="card muted" style="font-weight:600">Aucune recette du web ne se fait uniquement avec ce que vous avez coché (épices et placard mis à part). Regardez juste en dessous celles où il manque peu.</div>`}
-    ${shop.length ? `<div class="sec"><h2>🛍️ À tester en faisant quelques courses</h2></div><div class="stack">${shop.map(card).join("")}</div>` : ""}
+  const disc = [...now, ...shop].slice(0, 6);
+  const intro = `<p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Des recettes du web (en anglais) avec ce que vous avez, dans les cuisines que vous aimez. Si l'une vous plaît, ajoutez-la à Popote.</p>`;
+  return st.status === "loading" ? `<div class="sec"><h2>🌍 À découvrir</h2></div><div class="card muted" style="font-weight:600">On cherche des idées… 🔎</div>`
+    : `<div class="sec"><h2>🌍 À découvrir</h2></div>${intro}${disc.length ? `<div class="stack">${disc.map(card).join("")}</div>` : `<div class="card muted" style="font-weight:600">Rien trouvé sur le web avec ces ingrédients pour l'instant.</div>`}
     ${st.status === "error" ? `<div class="card muted" style="font-weight:600">Impossible de chercher sur le web pour l'instant (connexion ?).</div>` : ""}
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="muted" style="font-weight:700;font-size:14px">En français :</span>${fr.map(([n, u]) => `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">🔎 ${n}</a>`).join("")}</div>`;
 }
@@ -1074,7 +1079,7 @@ async function addIdea(id){
     rating: 0, cooked: 1, lastCooked: Date.now(), createdAt: Date.now(), updatedAt: Date.now()};
   try { await backend.saveRecipe(r); } catch(err){ toast("Erreur : " + err.message); return; }
   track("add_idea", {recipe: r.title});
-  toast("Ajoutée à vos recettes 🎉"); location.replace("#/recette/" + encodeURIComponent(r.id));
+  toast("Ajoutée à nos recettes 🎉"); location.replace("#/recette/" + encodeURIComponent(r.id));
 }
 /* ======================= Ingrédients : variantes regroupées ======================= */
 function cleanName(n){
@@ -1146,7 +1151,7 @@ function withBlock(list){
       <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4>
         <div class="miss" style="color:var(--basil)">Avec : ${esc(uniq(x.ok).join(", "))}</div>
         <div class="miss">À acheter : ${esc(miss.slice(0, 4).join(", "))}${miss.length > 4 ? " +" + (miss.length - 4) : ""}</div></div>${tog(x.r.id)}</a>`; };
-  return `<div class="sec"><h2>🧺 Vos recettes, en faisant quelques courses</h2></div>
+  return `<div class="sec"><h2>🧺 Nos recettes, avec quelques courses</h2></div>
     <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Celles qui utilisent le plus ce que vous avez. Touchez ＋ pour les mettre dans la liste de courses.</p>
     <div class="stack">${hit.map(card).join("")}</div>`;
 }
@@ -1180,7 +1185,7 @@ const saveInsp = () => store.set("insp", S.insp);
 const INSP_FISH = /saumon|lieu|cabillaud|poisson|crevette|thon|colin|merlu|truite|moule|sardine|maquereau|dorade|fish/;
 const INSP_MEAT = /poulet|boeuf|bœuf|porc|agneau|dinde|saucisse|lardon|jambon|chorizo|veau|canard|boudin|viande|steak|merguez|bacon|cordon bleu/;
 const INSP_ENV = [
-  {id: "Réconfort", e: "🫕", t: r => (r.tags||[]).includes("Réconfort")},
+  {id: "Réconfort", e: "🧣", t: r => (r.tags||[]).includes("Réconfort")},
   {id: "Léger", e: "🥗", t: r => /salade|soupe|veloute|bowl|poke|taboule|gaspacho|carpaccio/.test(key(r.title))},
   {id: "Végé", e: "🌱", t: r => (r.tags||[]).includes("Végé")},
   {id: "Poisson", e: "🐟", t: (r, h) => INSP_FISH.test(h)},
@@ -1225,7 +1230,7 @@ function inspResults(){
   return `<div class="sec" style="margin-top:22px"><h2 style="font-size:20px">${o.mode === "courses" ? "🛒 Notre sélection" : "👩‍🍳 À cuisiner"}</h2>${total > out.length ? '<a href="#" data-act="reshuffle">Autres idées</a>' : ""}</div>
     <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">${total} recette${total > 1 ? "s correspondent" : " correspond"}. ${o.mode === "courses" ? "Touchez ＋ pour choisir, ou ajoutez tout d'un coup." : "Touchez une recette pour l'ouvrir."}</p>
     <div class="stack">${out.map(card).join("")}</div>
-    ${o.mode === "courses" ? '<div style="margin-top:14px"><button class="btn wide" data-act="insp-all">🛒 Tout mettre en courses</button></div>' : ""}
+    ${o.mode === "courses" ? '<div class="row" style="margin-top:14px;gap:10px;flex-wrap:wrap"><button class="btn" data-act="insp-all">🛒 Tout mettre en courses</button><button class="btn ghost" data-act="insp-week">📅 Mettre au menu</button></div>' : ""}
     ${planBar()}`;
 }
 function pageInspi(){
@@ -1233,7 +1238,7 @@ function pageInspi(){
   const o = S.insp;
   const ch = (k, v, label, on) => `<button class="chip ${on ? "on" : ""}" data-act="insp" data-k="${k}" data-v="${esc(String(v))}">${label}</button>`;
   const row = (q, html) => `<h3 class="ih">${q}</h3><div class="chips wrap-c">${html}</div>`;
-  return topbar() + `<div class="greet" style="margin-bottom:6px"><h1>✨ <em>Inspiration</em></h1></div>
+  return topbar() + ideasTabs("inspi") + `<div class="greet" style="margin-bottom:6px"><h1>✨ <em>Inspiration</em></h1></div>
     <p class="muted" style="margin:0 0 6px;font-weight:600">Quelques réponses, et on vous propose des recettes de Popote.</p>
     ${row("C'est pour…", ch("mode", "now", "👩‍🍳 Cuisiner maintenant", o.mode === "now") + ch("mode", "courses", "🛒 Faire les courses", o.mode === "courses"))}
     ${o.mode === "courses" ? row("Combien de repas ?", [2, 3, 4, 5, 7].map(n => ch("n", n, n + " repas", o.n === n)).join("")) : ""}
@@ -1242,6 +1247,96 @@ function pageInspi(){
     ${row("Une envie ? (plusieurs possibles)", INSP_ENV.map(x => ch("envies", x.id, x.e + " " + x.id, o.envies.includes(x.id))).join(""))}
     <h3 class="ih">Un ingrédient à utiliser ?</h3><label class="search">${I.search}<input id="iq" placeholder="Ex. courgette, poulet" value="${esc(o.ing)}" autocomplete="off"></label>
     <div id="insp-res">${inspResults()}</div>`;
+}
+/* ======================= Idées : onglets, À découvrir, bilan, semaine ======================= */
+const ideasTabs = cur => `<div class="seg">${[["frigo", "🧊 Le frigo"], ["inspi", "✨ Une idée"], ["semaine", "📅 La semaine"]].map(([r, l]) => `<a href="#/${r}" class="${cur === r ? "on" : ""}">${l}</a>`).join("")}</div>`;
+function discoverBlock(){
+  if (!S.inspireWeb || S.inspireWeb.sig !== inspireSig()) setTimeout(() => loadInspireWeb().then(() => { if (location.hash.startsWith("#/frigo")) render(); }), 0);
+  const web = S.inspireWeb && S.inspireWeb.list || []; if (!web.length) return "";
+  const card = m => `<a class="rc" href="#/idee/${esc(m.idMeal)}" style="display:flex;align-items:center;gap:14px;padding:12px">
+      <div class="thumb" style="width:64px;height:64px;aspect-ratio:auto;border-radius:16px;flex:none"><img src="${esc(m.strMealThumb)}/preview" alt="" loading="lazy" onerror="this.src='${esc(m.strMealThumb)}'"></div>
+      <div style="flex:1;min-width:0"><h4>${esc(m.strMeal)}</h4><div class="miss" style="color:var(--basil)">${esc(AREA_FR[m.area] || m.area)}${AREA_ADJ[m.area] ? " · vous aimez la cuisine " + AREA_ADJ[m.area] : ""}</div></div></a>`;
+  return `<div class="sec"><h2>🌍 À découvrir</h2><a href="#" data-act="reshuffle">Autres idées</a></div>
+    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">Des recettes du web (en anglais), dans les cuisines que vous aimez. Si l'une vous plaît, ajoutez-la à Popote.</p>
+    <div class="stack">${web.map(card).join("")}</div>`;
+}
+function cookedSheet(id){
+  const r0 = (S.all||S.recipes).find(x => x.id === id); if (!r0) return;
+  const base = {...r0, cooked: (r0.cooked||0) + 1, lastCooked: Date.now(), updatedAt: Date.now()};
+  backend.saveRecipe(base); try { track("cooked", {recipe: r0.title}); } catch(e){}
+  const fav = (r0.tags||[]).includes("Favorite");
+  const m = openModal(`<h2>Bon appétit ! 🎉</h2><p class="muted" style="font-weight:600;margin-top:-6px">${esc(r0.title)} : alors, on a aimé ?</p>
+    <div class="stack" style="gap:10px;margin-top:14px">
+      <button class="btn wide" data-k="fav">${fav ? "❤️ Toujours au top" : "❤️ On adore"}</button>
+      <button class="btn ghost wide" data-k="ok">👍 C'était bien</button>
+      <button class="btn ghost wide" data-k="arch">🗄️ Bof, on archive</button>
+      <button class="btn ghost wide" data-k="cmt">💬 Ajouter une remarque</button>
+    </div>`);
+  m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.k; closeModal();
+    const r = {...base, ...((S.all||S.recipes).find(x => x.id === id) || {})};
+    if (k === "fav" && !fav){ await backend.saveRecipe({...r, tags: [...(r.tags||[]), "Favorite"], updatedAt: Date.now()}); toast("Ajoutée aux favorites ❤️"); }
+    else if (k === "fav" || k === "ok") toast("Notée comme cuisinée 😋");
+    else if (k === "arch"){ await backend.saveRecipe({...r, archived: true, archivedAt: Date.now(), updatedAt: Date.now()}); toast("Recette archivée 🗄️"); if (location.hash.startsWith("#/recette/")) location.hash = "#/recettes"; }
+    else if (k === "cmt") setTimeout(() => addComment(id), 200);
+  });
+}
+const dayKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const weekDays = () => [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + i); return d; });
+const weekMap = () => (S.pantry && S.pantry.week) || {};
+const recById = id => id && (S.all||S.recipes).find(x => x.id === id);
+function saveWeek(w){
+  const today = dayKey(new Date()), keep = {};
+  Object.entries(w).forEach(([k, v]) => { if (k >= today && v) keep[k] = v; });
+  backend.savePantry({...S.pantry, known: pantryKnown(), week: keep});
+}
+function protKind(r){ const h = key(r.title + " " + (r.ingredients||[]).map(i => i.n).join(" ")); return INSP_FISH.test(h) ? "poisson" : /poulet|dinde|canard/.test(h) ? "volaille" : /boeuf|bœuf|steak|veau/.test(h) ? "boeuf" : /porc|saucisse|lardon|jambon|chorizo|boudin|bacon/.test(h) ? "porc" : "autre"; }
+function wkSuggest(k, w){
+  const d = new Date(k + "T12:00:00"), wd = d.getDay(), weekend = wd === 0 || wd === 6, now = seasonNow(), day = 864e5;
+  const used = new Set(Object.values(w));
+  const near = [-1, 1].map(o => { const x = new Date(d); x.setDate(x.getDate() + o); const r = recById(w[dayKey(x)]); return r ? protKind(r) : null; }).filter(p => p && p !== "autre");
+  const c = S.recipes.filter(r => (!r.type || r.type === "plat") && !used.has(r.id)).map(r => {
+    const since = r.lastCooked ? (Date.now() - r.lastCooked) / day : 45, seas = (r.seasons||[]).length ? ((r.seasons||[]).includes(now) ? 1.5 : -4) : 0;
+    let s = Math.min(since, 60) / 20 + ((r.tags||[]).includes("Favorite") ? 2 : 0) + seas + Math.random() * 3;
+    if (!weekend && r.time > 30) s -= 4;
+    if (wd === 0 && (r.tags||[]).includes("Batch cooking")) s += 1.5;
+    if (near.includes(protKind(r))) s -= 2.5;
+    return {r, s};
+  }).sort((a, b) => b.s - a.s);
+  return c[0] && c[0].r.id;
+}
+function wkPicker(k){
+  const m = openModal(`<h2>Choisir une recette</h2><label class="search" style="margin:6px 0 12px">${I.search}<input id="wkq" placeholder="Chercher une recette…" autocomplete="off"></label><div id="wkl" class="stack" style="gap:6px;max-height:55vh;overflow:auto"></div>`);
+  const draw = () => {
+    const q = key(m.querySelector("#wkq").value);
+    const l = S.recipes.filter(r => (!r.type || r.type === "plat") && (!q || key(r.title).includes(q))).sort((a, b) => a.title.localeCompare(b.title, "fr")).slice(0, 80);
+    m.querySelector("#wkl").innerHTML = l.map(r => `<div class="card" role="button" tabindex="0" data-id="${esc(r.id)}" style="padding:12px 14px;cursor:pointer;font-weight:700;font-size:15px">${esc(r.title)}</div>`).join("") || `<div class="muted" style="font-weight:600">Aucune recette trouvée</div>`;
+    m.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { closeModal(); saveWeek({...weekMap(), [k]: b.dataset.id}); toast("Au menu ✅"); });
+  };
+  m.querySelector("#wkq").oninput = draw; draw();
+}
+function tonightCard(){
+  const r = recById(weekMap()[dayKey(new Date())]);
+  return r ? `<a class="card" href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">📅</span><div style="flex:1;min-width:0"><b>Ce soir : ${esc(r.title)}</b><div class="muted" style="font-size:14px;font-weight:600">Au menu de la semaine</div></div><span style="font-size:22px;opacity:.5">›</span></a>` : "";
+}
+function pageSemaine(){
+  const w = weekMap(), days = weekDays(), today = dayKey(new Date());
+  const DN = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+  const ids = days.map(d => w[dayKey(d)]).filter(id => recById(id));
+  const row = d => { const k = dayKey(d), r = recById(w[k]); const lbl = k === today ? "Ce soir" : DN[d.getDay()] + " " + d.getDate();
+    return `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px">
+      <div style="width:84px;flex:none;font-weight:800;font-size:14px">${lbl}</div>
+      ${r ? `<a href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none"><div class="thumb" style="--g:${typeOf(r.type).g};--gl:${typeOf(r.type).gl};width:46px;height:46px;aspect-ratio:auto;border-radius:12px;flex:none">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : `<span class="em" style="font-size:24px">${esc(r.emoji || "🍝")}</span>`}</div><b style="font-size:14px;line-height:1.25">${esc(r.title)}</b></a>
+        <button class="iconbtn" data-act="wk-swap" data-v="${k}" aria-label="Autre idée">🔄</button><button class="iconbtn" data-act="wk-del" data-v="${k}" aria-label="Retirer">×</button>`
+      : `<span class="muted" style="flex:1;font-weight:600;font-size:14px">Rien de prévu</span><button class="iconbtn" data-act="wk-swap" data-v="${k}" aria-label="Une idée">✨</button><button class="iconbtn" data-act="wk-pick" data-v="${k}" aria-label="Choisir une recette">＋</button>`}
+    </div>`; };
+  return topbar() + ideasTabs("semaine") + `<div class="greet" style="margin-bottom:6px"><h1>📅 <em>Notre semaine</em></h1></div>
+    <p class="muted" style="margin:0 0 14px;font-weight:600">Les 7 prochains jours, partagés à deux. ✨ pour une idée, ＋ pour choisir vous-même, 🔄 pour changer. En semaine, on privilégie les recettes de 30 min max.</p>
+    <div class="stack" style="gap:8px">${days.map(row).join("")}</div>
+    <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap">
+      <button class="btn" data-act="wk-fill">✨ Compléter la semaine</button>
+      ${ids.length ? `<button class="btn ghost" data-act="wk-courses">🛒 Courses du menu</button><button class="btn ghost" data-act="wk-clear">Tout vider</button>` : ""}
+    </div>`;
 }
 function pageRappels(){
   const list = S.occasions.map(o => ({...o, d: nextDate(o.day, o.month)})).sort((a,b) => a.d - b.d);
@@ -1311,13 +1406,14 @@ function render(){
     case "edit": html = pageEdit(decodeURIComponent(arg||"new")); break;
     case "archives": html = pageArchives(); break;
     case "inspi": html = pageInspi(); break;
+    case "semaine": html = pageSemaine(); break;
     case "frigo": html = pageFrigo(); break;
     case "idee": html = pageIdea(decodeURIComponent(arg||"")); break;
     case "rappels": html = pageRappels(); break;
     case "compte": html = pageCompte(); break;
     default: html = pageHome();
   }
-  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(["recette","archives"].includes(route) ? "recettes" : route === "idee" ? "frigo" : route === "inspi" ? "" : route || ""));
+  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(["recette","archives"].includes(route) ? "recettes" : ["idee", "inspi", "semaine"].includes(route) ? "frigo" : route || ""));
   if (active && document.getElementById(active) && ["q","fq","iq"].includes(active)){ const el = document.getElementById(active); el.focus(); try { el.setSelectionRange(caret, caret); } catch(e){} }
   bindInputs();
 }
@@ -1411,9 +1507,16 @@ document.addEventListener("click", async e => {
     case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
     case "unstaple": backend.savePantry({...S.pantry, known: pantryKnown(), staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
     case "restaple": S.have = S.have.filter(h => h !== canon(v)); saveHave(); backend.savePantry({...S.pantry, known: pantryKnown(), staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), v])]}); break;
+    case "wk-swap": { e.preventDefault(); const w = {...weekMap()}; const cur = w[v]; delete w[v]; const id = wkSuggest(v, cur ? {...w, _x: cur} : w); if (id){ w[v] = id; saveWeek(w); } else toast("Plus d'autre idée pour ce jour"); break; }
+    case "wk-del": { e.preventDefault(); const w = {...weekMap()}; delete w[v]; saveWeek(w); break; }
+    case "wk-pick": e.preventDefault(); wkPicker(v); break;
+    case "wk-fill": { e.preventDefault(); const w = {...weekMap()}; let n = 0; for (const d of weekDays()){ const k = dayKey(d); if (!recById(w[k])){ const id = wkSuggest(k, w); if (id){ w[k] = id; n++; } } } saveWeek(w); toast(n ? n + " jour" + (n > 1 ? "s complétés" : " complété") + " ✨" : "La semaine est déjà complète"); break; }
+    case "wk-clear": e.preventDefault(); if (confirm("Vider le menu de la semaine ?")) saveWeek({}); break;
+    case "wk-courses": { e.preventDefault(); const ids = weekDays().map(d => weekMap()[dayKey(d)]).filter(id => recById(id)); S.plan = [...new Set([...S.plan, ...ids])]; savePlan(); coursesSheet(planItems(), S.plan.length + " recette" + (S.plan.length > 1 ? "s" : "") + " de la semaine"); break; }
+    case "insp-week": { e.preventDefault(); const w = {...weekMap()}; const ids = (S.inspIds || []).filter(id => !Object.values(w).includes(id)); for (const d of weekDays()){ const k = dayKey(d); if (!recById(w[k]) && ids.length) w[k] = ids.shift(); } saveWeek(w); toast("Ajoutées au menu 📅"); location.hash = "#/semaine"; break; }
     case "insp": { e.preventDefault(); const k = el.dataset.k; if (k === "envies") S.insp.envies = S.insp.envies.includes(v) ? S.insp.envies.filter(x => x !== v) : [...S.insp.envies, v]; else S.insp[k] = (k === "n" || k === "time") ? +v : v; saveInsp(); render(); break; }
     case "insp-all": { e.preventDefault(); const add = (S.inspIds || []).filter(id => !S.plan.includes(id)); S.plan = [...S.plan, ...add]; savePlan(); toast(add.length ? add.length + " recette" + (add.length > 1 ? "s ajoutées" : " ajoutée") + " aux courses 🛒" : "Déjà dans les courses 🛒"); render(); break; }
-    case "archive": { const r = (S.all||S.recipes).find(x => x.id === v); if (r){ const a = !r.archived; backend.saveRecipe({...r, archived: a, archivedAt: a ? Date.now() : null, updatedAt: Date.now()}); toast(a ? "Recette archivée 🗄️" : "Recette remise dans vos recettes ♻️"); } break; }
+    case "archive": { const r = (S.all||S.recipes).find(x => x.id === v); if (r){ const a = !r.archived; backend.saveRecipe({...r, archived: a, archivedAt: a ? Date.now() : null, updatedAt: Date.now()}); toast(a ? "Recette archivée 🗄️" : "Recette remise dans nos recettes ♻️"); } break; }
     case "addcmt": addComment(v); break;
     case "delcmt": { const r = (S.all||S.recipes).find(x => x.id === el.dataset.r); if (r && confirm("Supprimer ce commentaire ?")) backend.saveRecipe({...r, comments: (r.comments||[]).filter(c => c.id !== v), updatedAt: Date.now()}); break; }
     case "addstaple": promptSheet("Toujours dans le placard", "Ex. vinaigre, farine…", val => { const x = cleanName(String(val || "").trim()).toLowerCase(); if (x){ S.have = S.have.filter(h => h !== canon(x)); saveHave(); backend.savePantry({...S.pantry, known: [...new Set([...pantryKnown(), x])], staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), x])]}); } }); break;
@@ -1817,7 +1920,7 @@ async function openCook(r){
     box.querySelector("#ca").onclick = () => { showAll = !showAll; draw(); };
     const px = box.querySelector("#cpx"); if (px) px.onclick = () => { showAll = false; draw(); };
     box.querySelector("#cp").onclick = () => { i = Math.max(0, i-1); draw(); };
-    box.querySelector("#cn").onclick = () => { if (i === r.steps.length - 1){ close(); setTimeout(() => addComment(r.id, "Bon appétit ! Une remarque pour la prochaine fois ?"), 250); } else { i++; draw(); } };
+    box.querySelector("#cn").onclick = () => { if (i === r.steps.length - 1){ close(); setTimeout(() => cookedSheet(r.id), 250); } else { i++; draw(); } };
   };
   const close = () => { box.remove(); document.body.classList.remove("immersive"); keepAwake(false); };
   draw();
