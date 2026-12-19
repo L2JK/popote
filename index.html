@@ -808,7 +808,7 @@ function pageRecipe(id){
       <button class="btn ghost" data-act="cooked" data-v="${esc(id)}">✅ On l'a refaite !</button>
       <button class="btn ghost" data-act="courses" data-v="${esc(id)}">🛒 Courses</button>
       <button class="btn ghost" data-act="share" data-v="${esc(id)}">📤 Partager</button>
-      <button class="btn ghost" data-act="archive" data-v="${esc(id)}">${r.archived ? "♻️ Remettre dans nos recettes" : "🗄️ Archiver"}</button>
+      <button class="btn ghost" data-act="archive" data-v="${esc(id)}">${r.archived ? "♻️ Désarchiver" : "🗄️ Archiver"}</button>
       ${r.link && safeUrl(r.link) ? `<a class="btn ghost" href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(safeUrl(r.link)))}</a>` : ""}
     </div>
     <div class="cols">
@@ -1044,7 +1044,7 @@ function pageIdea(id){
     <h1>${esc(m.strMeal)}</h1>
     <p class="muted" style="font-weight:600;margin:6px 0 0">Recette en anglais, portions indicatives (souvent 4). Une fois ajoutée, vous pourrez tout modifier.</p>
     <div class="row" style="margin:18px 0 6px">
-      <button class="btn" data-act="addidea" data-v="${esc(id)}">😋 On a aimé : ajouter à Popote</button>
+      <button class="btn" data-act="addidea" data-v="${esc(id)}">😋 Ajouter à Popote</button>
       <button class="btn ghost" data-act="plan" data-v="idea:${esc(id)}">${S.plan.includes("idea:" + id) ? "✓ Dans les courses" : "🛒 Ajouter aux courses"}</button>
       ${src ? `<a class="btn ghost" href="https://translate.google.com/translate?sl=en&tl=fr&u=${encodeURIComponent(src)}" target="_blank" rel="noopener noreferrer">🇫🇷 Voir en français</a><a class="btn ghost" href="${esc(src)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(src))}</a>` : ""}
       ${yt ? `<a class="btn ghost" href="${esc(yt)}" target="_blank" rel="noopener noreferrer">▶️ Vidéo</a>` : ""}
@@ -1218,7 +1218,7 @@ function pageCompte(){
       ${logs.length ? logs.slice(0,40).map(l => `<div class="log"><span class="ic">${/iPhone|iPad|Android/.test(l.model||"") ? "📱" : "💻"}</span><div style="flex:1;min-width:0"><b>${esc(l.device)}</b><small>${l.kind === "connexion" ? "🔑 Connexion avec le mot de passe" : "Ouverture"} · ${esc(l.browser || "")}${l.app ? " · app" : ""}</small></div><small class="muted" style="text-align:right;font-weight:600">${l.at ? fmtDateTime(new Date(l.at)) : "…"}</small></div>`).join("") : `<div class="muted">Aucune entrée pour l'instant.</div>`}
     </div>
     <div class="row">
-      <button class="btn ghost" data-act="export">⬇️ Sauvegarder nos recettes</button>
+      <button class="btn ghost" data-act="export">⬇️ Exporter nos recettes</button>
       ${DEMO ? `<button class="btn ghost" data-act="reset">Réinitialiser la démo</button>` : ""}
       <button class="btn danger" data-act="logout">Se déconnecter</button>
     </div>
@@ -1468,8 +1468,8 @@ function coursesSheet(items, title){
   const m = openModal(`<h2>🛒 Courses</h2><div class="muted" style="font-weight:600;margin-top:-8px">${esc(title)} · décoche ce que vous avez déjà</div>
     <ul class="cl">${items.map((it, k) => `<li><input type="checkbox" id="cl${k}" ${isStapleKey(canon(it.n)) ? "" : "checked"}><label for="cl${k}" style="flex:1">${esc(it.n)}</label><small>${esc(it.qs || "")}</small></li>`).join("")}</ul>
     <div class="stack" style="margin-top:16px">
-      ${navigator.share ? `<button class="btn wide" id="clshare">📤 Envoyer vers Rappels (ou ailleurs)</button>` : ""}
-      ${isIOS() ? `<button class="btn ghost wide" id="clsend">⚡ Un rappel par ingrédient (raccourci)</button>` : ""}
+      ${navigator.share ? `<button class="btn wide" id="clshare">📤 Envoyer vers Rappels</button>` : ""}
+      ${isIOS() ? `<button class="btn ghost wide" id="clsend">⚡ Rappel par ingrédient</button>` : ""}
       <button class="btn ${navigator.share ? "ghost" : ""} wide" id="clcopy">📋 Copier la liste</button>
       ${isIOS() ? `<button class="btn ghost sm" data-act="shortcut-help" style="justify-self:center">C'est quoi le raccourci ?</button>` : ""}
     </div>`);
