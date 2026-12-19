@@ -1285,17 +1285,20 @@ const dayKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const weekDays = () => [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + i); return d; });
 const weekMap = () => (S.pantry && S.pantry.week) || {};
 const recById = id => id && (S.all||S.recipes).find(x => x.id === id);
+const dayIds = v => (Array.isArray(v) ? v : v ? [v] : []).filter(id => recById(id));
+const isPlat = r => !!r && (!r.type || r.type === "plat");
+const dayHasPlat = v => dayIds(v).some(id => isPlat(recById(id)));
 function saveWeek(w){
   const today = dayKey(new Date()), keep = {};
-  Object.entries(w).forEach(([k, v]) => { if (k >= today && v) keep[k] = v; });
+  Object.entries(w).forEach(([k, v]) => { const ids = dayIds(v); if (k >= today && ids.length) keep[k] = ids; });
   backend.savePantry({...S.pantry, known: pantryKnown(), week: keep});
 }
 function protKind(r){ const h = key(r.title + " " + (r.ingredients||[]).map(i => i.n).join(" ")); return INSP_FISH.test(h) ? "poisson" : /poulet|dinde|canard/.test(h) ? "volaille" : /boeuf|bœuf|steak|veau/.test(h) ? "boeuf" : /porc|saucisse|lardon|jambon|chorizo|boudin|bacon/.test(h) ? "porc" : "autre"; }
-function wkSuggest(k, w){
+function wkSuggest(k, w, exclude){
   const d = new Date(k + "T12:00:00"), wd = d.getDay(), weekend = wd === 0 || wd === 6, now = seasonNow(), day = 864e5;
-  const used = new Set(Object.values(w));
-  const near = [-1, 1].map(o => { const x = new Date(d); x.setDate(x.getDate() + o); const r = recById(w[dayKey(x)]); return r ? protKind(r) : null; }).filter(p => p && p !== "autre");
-  const c = S.recipes.filter(r => (!r.type || r.type === "plat") && !used.has(r.id)).map(r => {
+  const used = new Set([...Object.values(w).flatMap(dayIds), ...(exclude || [])]);
+  const near = [-1, 1].map(o => { const x = new Date(d); x.setDate(x.getDate() + o); const r = dayIds(w[dayKey(x)]).map(recById).find(isPlat); return r ? protKind(r) : null; }).filter(p => p && p !== "autre");
+  const c = S.recipes.filter(r => isPlat(r) && !used.has(r.id)).map(r => {
     const since = r.lastCooked ? (Date.now() - r.lastCooked) / day : 45, seas = (r.seasons||[]).length ? ((r.seasons||[]).includes(now) ? 1.5 : -4) : 0;
     let s = Math.min(since, 60) / 20 + ((r.tags||[]).includes("Favorite") ? 2 : 0) + seas + Math.random() * 3;
     if (!weekend && r.time > 30) s -= 4;
@@ -1306,36 +1309,41 @@ function wkSuggest(k, w){
   return c[0] && c[0].r.id;
 }
 function wkPicker(k){
-  const m = openModal(`<h2>Choisir une recette</h2><label class="search" style="margin:6px 0 12px">${I.search}<input id="wkq" placeholder="Chercher une recette…" autocomplete="off"></label><div id="wkl" class="stack" style="gap:6px;max-height:55vh;overflow:auto"></div>`);
+  let f = "";
+  const m = openModal(`<h2>Ajouter au menu</h2><label class="search" style="margin:6px 0 10px">${I.search}<input id="wkq" placeholder="Chercher une recette…" autocomplete="off"></label><div class="chips wrap-c" id="wkf" style="margin-bottom:10px"></div><div id="wkl" class="stack" style="gap:6px;max-height:50vh;overflow:auto"></div>`);
+  const types = TYPES.filter(t => S.recipes.some(r => t.id === "plat" ? isPlat(r) : r.type === t.id));
   const draw = () => {
-    const q = key(m.querySelector("#wkq").value);
-    const l = S.recipes.filter(r => (!r.type || r.type === "plat") && (!q || key(r.title).includes(q))).sort((a, b) => a.title.localeCompare(b.title, "fr")).slice(0, 80);
-    m.querySelector("#wkl").innerHTML = l.map(r => `<div class="card" role="button" tabindex="0" data-id="${esc(r.id)}" style="padding:12px 14px;cursor:pointer;font-weight:700;font-size:15px">${esc(r.title)}</div>`).join("") || `<div class="muted" style="font-weight:600">Aucune recette trouvée</div>`;
-    m.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { closeModal(); saveWeek({...weekMap(), [k]: b.dataset.id}); toast("Au menu ✅"); });
+    m.querySelector("#wkf").innerHTML = [["", "Tout"], ...types.map(t => [t.id, t.emoji + " " + t.label])].map(([id, l]) => `<button class="chip ${f === id ? "on" : ""}" data-f="${id}">${l}</button>`).join("");
+    m.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { f = b.dataset.f; draw(); });
+    const q = key(m.querySelector("#wkq").value), inDay = dayIds(weekMap()[k]);
+    const l = S.recipes.filter(r => (!f || (f === "plat" ? isPlat(r) : r.type === f)) && (!q || key(r.title).includes(q))).sort((a, b) => a.title.localeCompare(b.title, "fr")).slice(0, 80);
+    m.querySelector("#wkl").innerHTML = l.map(r => `<div class="card" role="button" tabindex="0" data-id="${esc(r.id)}" style="display:flex;gap:10px;align-items:center;padding:12px 14px;cursor:pointer;font-weight:700;font-size:15px"><span style="flex:1">${esc(r.title)}</span><span style="font-size:13px;opacity:.6">${inDay.includes(r.id) ? "✓ prévu" : typeOf(isPlat(r) ? "plat" : r.type).emoji}</span></div>`).join("") || `<div class="muted" style="font-weight:600">Aucune recette trouvée</div>`;
+    m.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { const id = b.dataset.id; if (inDay.includes(id)){ toast("Déjà au menu ce jour-là"); return; } closeModal(); saveWeek({...weekMap(), [k]: [...inDay, id]}); toast("Au menu ✅"); });
   };
   m.querySelector("#wkq").oninput = draw; draw();
 }
 function tonightCard(){
-  const r = recById(weekMap()[dayKey(new Date())]);
-  return r ? `<a class="card" href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">📅</span><div style="flex:1;min-width:0"><b>Ce soir : ${esc(r.title)}</b><div class="muted" style="font-size:14px;font-weight:600">Au menu de la semaine</div></div><span style="font-size:22px;opacity:.5">›</span></a>` : "";
+  const rs = dayIds(weekMap()[dayKey(new Date())]).map(recById); if (!rs.length) return "";
+  const main = rs.find(isPlat) || rs[0];
+  return `<a class="card" href="#/recette/${esc(main.id)}" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">📅</span><div style="flex:1;min-width:0"><b>Aujourd'hui : ${esc(rs.map(r => r.title).join(" + "))}</b><div class="muted" style="font-size:14px;font-weight:600">Au menu de la semaine</div></div><span style="font-size:22px;opacity:.5">›</span></a>`;
 }
 function pageSemaine(){
   const w = weekMap(), days = weekDays(), today = dayKey(new Date());
   const DN = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-  const ids = days.map(d => w[dayKey(d)]).filter(id => recById(id));
-  const row = d => { const k = dayKey(d), r = recById(w[k]); const lbl = k === today ? "Ce soir" : DN[d.getDay()] + " " + d.getDate();
-    return `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px">
-      <div style="width:84px;flex:none;font-weight:800;font-size:14px">${lbl}</div>
-      ${r ? `<a href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none"><div class="thumb" style="--g:${typeOf(r.type).g};--gl:${typeOf(r.type).gl};width:46px;height:46px;aspect-ratio:auto;border-radius:12px;flex:none">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : `<span class="em" style="font-size:24px">${esc(r.emoji || "🍝")}</span>`}</div><b style="font-size:14px;line-height:1.25">${esc(r.title)}</b></a>
-        <button class="iconbtn" data-act="wk-swap" data-v="${k}" aria-label="Autre idée">🔄</button><button class="iconbtn" data-act="wk-del" data-v="${k}" aria-label="Retirer">×</button>`
-      : `<span class="muted" style="flex:1;font-weight:600;font-size:14px">Rien de prévu</span><button class="iconbtn" data-act="wk-swap" data-v="${k}" aria-label="Une idée">✨</button><button class="iconbtn" data-act="wk-pick" data-v="${k}" aria-label="Choisir une recette">＋</button>`}
-    </div>`; };
+  const any = days.some(d => dayIds(w[dayKey(d)]).length);
+  const item = (k, r) => `<div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+      <a href="#/recette/${esc(r.id)}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none"><div class="thumb" style="--g:${typeOf(r.type).g};--gl:${typeOf(r.type).gl};width:46px;height:46px;aspect-ratio:auto;border-radius:12px;flex:none">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : `<span class="em" style="font-size:24px">${esc(r.emoji || "🍝")}</span>`}</div><b style="font-size:14px;line-height:1.25">${esc(r.title)}</b></a>
+      ${isPlat(r) ? `<button class="iconbtn" data-act="wk-swap" data-v="${k}" data-r="${esc(r.id)}" aria-label="Autre idée de plat">🔄</button>` : ""}<button class="iconbtn" data-act="wk-del" data-v="${k}" data-r="${esc(r.id)}" aria-label="Retirer">×</button></div>`;
+  const row = d => { const k = dayKey(d), rs = dayIds(w[k]).map(recById); const lbl = k === today ? "Aujourd'hui" : DN[d.getDay()] + " " + d.getDate();
+    return `<div class="card" style="padding:10px 12px">
+      <div style="display:flex;align-items:center;gap:10px"><b style="flex:1;font-size:14px">${lbl}${rs.length ? "" : ' <span class="muted" style="font-weight:600;font-size:13px;margin-left:6px">Rien de prévu</span>'}</b>${rs.some(isPlat) ? "" : `<button class="iconbtn" data-act="wk-swap" data-v="${k}" aria-label="Une idée de plat">✨</button>`}<button class="iconbtn" data-act="wk-pick" data-v="${k}" aria-label="Ajouter une recette">＋</button></div>
+      ${rs.map(r => item(k, r)).join("")}</div>`; };
   return topbar() + ideasTabs("semaine") + `<div class="greet" style="margin-bottom:6px"><h1>📅 <em>Notre semaine</em></h1></div>
-    <p class="muted" style="margin:0 0 14px;font-weight:600">Les 7 prochains jours, partagés à deux. ✨ pour une idée, ＋ pour choisir vous-même, 🔄 pour changer. En semaine, on privilégie les recettes de 30 min max.</p>
+    <p class="muted" style="margin:0 0 14px;font-weight:600">Les 7 prochains jours, partagés à deux. ＋ pour ajouter ce que vous voulez (plat, dessert, goûter…), ✨ pour une idée de plat, 🔄 pour changer de plat. En semaine, les idées privilégient 30 min max.</p>
     <div class="stack" style="gap:8px">${days.map(row).join("")}</div>
     <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap">
       <button class="btn" data-act="wk-fill">✨ Compléter la semaine</button>
-      ${ids.length ? `<button class="btn ghost" data-act="wk-courses">🛒 Courses du menu</button><button class="btn ghost" data-act="wk-clear">Tout vider</button>` : ""}
+      ${any ? `<button class="btn ghost" data-act="wk-courses">🛒 Courses du menu</button><button class="btn ghost" data-act="wk-clear">Tout vider</button>` : ""}
     </div>`;
 }
 function pageRappels(){
@@ -1507,13 +1515,13 @@ document.addEventListener("click", async e => {
     case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
     case "unstaple": backend.savePantry({...S.pantry, known: pantryKnown(), staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
     case "restaple": S.have = S.have.filter(h => h !== canon(v)); saveHave(); backend.savePantry({...S.pantry, known: pantryKnown(), staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), v])]}); break;
-    case "wk-swap": { e.preventDefault(); const w = {...weekMap()}; const cur = w[v]; delete w[v]; const id = wkSuggest(v, cur ? {...w, _x: cur} : w); if (id){ w[v] = id; saveWeek(w); } else toast("Plus d'autre idée pour ce jour"); break; }
-    case "wk-del": { e.preventDefault(); const w = {...weekMap()}; delete w[v]; saveWeek(w); break; }
+    case "wk-swap": { e.preventDefault(); const w = {...weekMap()}; const ids = dayIds(w[v]), cur = el.dataset.r; const id = wkSuggest(v, w, cur ? [cur] : []); if (!id){ toast("Plus d'autre idée pour ce jour"); break; } w[v] = cur ? ids.map(x => x === cur ? id : x) : [...ids, id]; saveWeek(w); break; }
+    case "wk-del": { e.preventDefault(); const w = {...weekMap()}; w[v] = dayIds(w[v]).filter(x => x !== el.dataset.r); saveWeek(w); break; }
     case "wk-pick": e.preventDefault(); wkPicker(v); break;
-    case "wk-fill": { e.preventDefault(); const w = {...weekMap()}; let n = 0; for (const d of weekDays()){ const k = dayKey(d); if (!recById(w[k])){ const id = wkSuggest(k, w); if (id){ w[k] = id; n++; } } } saveWeek(w); toast(n ? n + " jour" + (n > 1 ? "s complétés" : " complété") + " ✨" : "La semaine est déjà complète"); break; }
+    case "wk-fill": { e.preventDefault(); const w = {...weekMap()}; let n = 0; for (const d of weekDays()){ const k = dayKey(d); if (!dayHasPlat(w[k])){ const id = wkSuggest(k, w); if (id){ w[k] = [...dayIds(w[k]), id]; n++; } } } saveWeek(w); toast(n ? n + " jour" + (n > 1 ? "s complétés" : " complété") + " ✨" : "Chaque jour a déjà son plat"); break; }
     case "wk-clear": e.preventDefault(); if (confirm("Vider le menu de la semaine ?")) saveWeek({}); break;
-    case "wk-courses": { e.preventDefault(); const ids = weekDays().map(d => weekMap()[dayKey(d)]).filter(id => recById(id)); S.plan = [...new Set([...S.plan, ...ids])]; savePlan(); coursesSheet(planItems(), S.plan.length + " recette" + (S.plan.length > 1 ? "s" : "") + " de la semaine"); break; }
-    case "insp-week": { e.preventDefault(); const w = {...weekMap()}; const ids = (S.inspIds || []).filter(id => !Object.values(w).includes(id)); for (const d of weekDays()){ const k = dayKey(d); if (!recById(w[k]) && ids.length) w[k] = ids.shift(); } saveWeek(w); toast("Ajoutées au menu 📅"); location.hash = "#/semaine"; break; }
+    case "wk-courses": { e.preventDefault(); const ids = weekDays().flatMap(d => dayIds(weekMap()[dayKey(d)])); S.plan = [...new Set([...S.plan, ...ids])]; savePlan(); coursesSheet(planItems(), S.plan.length + " recette" + (S.plan.length > 1 ? "s" : "") + " de la semaine"); break; }
+    case "insp-week": { e.preventDefault(); const w = {...weekMap()}; const all = Object.values(w).flatMap(dayIds); const ids = (S.inspIds || []).filter(id => !all.includes(id)); for (const d of weekDays()){ const k = dayKey(d); if (!dayHasPlat(w[k]) && ids.length) w[k] = [...dayIds(w[k]), ids.shift()]; } saveWeek(w); toast("Ajoutées au menu 📅"); location.hash = "#/semaine"; break; }
     case "insp": { e.preventDefault(); const k = el.dataset.k; if (k === "envies") S.insp.envies = S.insp.envies.includes(v) ? S.insp.envies.filter(x => x !== v) : [...S.insp.envies, v]; else S.insp[k] = (k === "n" || k === "time") ? +v : v; saveInsp(); render(); break; }
     case "insp-all": { e.preventDefault(); const add = (S.inspIds || []).filter(id => !S.plan.includes(id)); S.plan = [...S.plan, ...add]; savePlan(); toast(add.length ? add.length + " recette" + (add.length > 1 ? "s ajoutées" : " ajoutée") + " aux courses 🛒" : "Déjà dans les courses 🛒"); render(); break; }
     case "archive": { const r = (S.all||S.recipes).find(x => x.id === v); if (r){ const a = !r.archived; backend.saveRecipe({...r, archived: a, archivedAt: a ? Date.now() : null, updatedAt: Date.now()}); toast(a ? "Recette archivée 🗄️" : "Recette remise dans nos recettes ♻️"); } break; }
