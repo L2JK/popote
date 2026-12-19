@@ -265,6 +265,7 @@ html[data-theme=dark] .occ .d{color:var(--acc-light)}
 .occ .t b{display:block;font:700 16px var(--font)}
 .occ .t small{color:var(--muted);font-weight:600}
 .stack{display:grid;gap:12px}
+.ih{font:800 15px var(--font);margin:18px 0 8px}
 .log{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .log .ic{width:40px;height:40px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;font-size:19px;flex:none}
 .log b{font-weight:700}
@@ -726,6 +727,7 @@ function pageHome(){
     <div class="greet fade"><div class="date">${new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}</div>
       <h1>${hello} 👋<br><em>${prompt}</em></h1></div>
     <a class="search" href="#/recettes">${I.search}<input placeholder="Chercher une recette, un ingrédient…" readonly style="cursor:pointer"></a>
+    <a class="card" href="#/inspi" style="display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 18px"><span style="font-size:30px">✨</span><div style="flex:1;min-width:0"><b>Besoin d'inspiration ?</b><div class="muted" style="font-size:14px;font-weight:600">Quelques questions, et on vous propose des recettes</div></div><span style="font-size:22px;opacity:.5">›</span></a>
     <div style="margin-top:20px">${hero}</div>
     <div class="sec"><h2>Envie de…</h2></div>
     <div class="cats">${TYPES.map(t => `<button class="cat" style="--c-soft:${t.soft}" data-act="type" data-v="${t.id}"><span class="e">${t.emoji}</span>${t.label}<small>${(n => n + " recette" + (n > 1 ? "s" : ""))(S.recipes.filter(r => r.type === t.id).length)}</small></button>`).join("")}</div>
@@ -1173,6 +1175,71 @@ function inspireBlock(){
     ${web.length ? `<div class="sec"><h2 style="font-size:18px">🌍 Et une nouveauté ?</h2></div><div class="stack">${web.map(wcard).join("")}</div>` : ""}
     ${planBar()}`;
 }
+const INSP_DEF = {mode: "now", n: 4, time: 0, envies: [], type: "plat", ing: ""};
+const saveInsp = () => store.set("insp", S.insp);
+const INSP_FISH = /saumon|lieu|cabillaud|poisson|crevette|thon|colin|merlu|truite|moule|sardine|maquereau|dorade|fish/;
+const INSP_MEAT = /poulet|boeuf|bœuf|porc|agneau|dinde|saucisse|lardon|jambon|chorizo|veau|canard|boudin|viande|steak|merguez|bacon|cordon bleu/;
+const INSP_ENV = [
+  {id: "Réconfort", e: "🫕", t: r => (r.tags||[]).includes("Réconfort")},
+  {id: "Léger", e: "🥗", t: (r, h) => /salade|soupe|veloute|bowl|poke|taboule|gaspacho/.test(h)},
+  {id: "Végé", e: "🌱", t: r => (r.tags||[]).includes("Végé")},
+  {id: "Poisson", e: "🐟", t: (r, h) => INSP_FISH.test(h)},
+  {id: "Viande", e: "🍗", t: (r, h) => INSP_MEAT.test(h)},
+  {id: "Pour les petits", e: "🧒", t: r => (r.tags||[]).includes("Pour les petits")},
+  {id: "Pour recevoir", e: "🥂", t: r => (r.tags||[]).includes("Pour recevoir")},
+  {id: "Batch cooking", e: "📦", t: r => (r.tags||[]).includes("Batch cooking")}
+];
+function inspCompute(){
+  const o = S.insp, day = 864e5, now = seasonNow();
+  let s = ((S.inspireSeed || 0) * 7919 + Math.floor(Date.now() / day) + 17) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const words = o.ing.split(/[,;]+/).map(w => ({raw: w.trim(), k: key(w.trim())})).filter(w => w.k);
+  const env = INSP_ENV.filter(x => o.envies.includes(x.id));
+  const prot = h => INSP_FISH.test(h) ? "poisson" : /poulet|dinde|canard/.test(h) ? "volaille" : /boeuf|bœuf|steak|veau/.test(h) ? "boeuf" : /porc|saucisse|lardon|jambon|chorizo|boudin|bacon/.test(h) ? "porc" : "autre";
+  const list = S.recipes.filter(r => o.type === "plat" ? (!r.type || r.type === "plat") : r.type === o.type).map(r => {
+    const h = key(r.title + " " + (r.ingredients||[]).map(i => i.n).join(" "));
+    const hitE = env.filter(x => x.t(r, h)), hitW = words.filter(w => h.includes(w.k));
+    if (env.length && !hitE.length) return null;
+    if (words.length && !hitW.length) return null;
+    if (o.time && r.time && r.time > o.time) return null;
+    const since = r.lastCooked ? (Date.now() - r.lastCooked) / day : 45;
+    const seas = (r.seasons||[]).length ? ((r.seasons||[]).includes(now) ? 1.5 : -4) : 0;
+    const sc = hitE.length * 3 + hitW.length * 4 + Math.min(since, 60) / 20 + ((r.tags||[]).includes("Favorite") ? 2 : 0) + (r.rating || 0) * .4 + seas + (o.time && !r.time ? -2 : 0) + rnd() * 3;
+    return {r, hitE, hitW, since, prot: prot(h), sc};
+  }).filter(Boolean).sort((a, b) => b.sc - a.sc);
+  const n = o.mode === "courses" ? o.n : 3, out = [];
+  if (o.mode === "courses") for (const x of list){ if (out.length >= n) break; if (x.prot !== "autre" && out.filter(y => y.prot === x.prot).length >= Math.ceil(n / 3)) continue; out.push(x); }
+  for (const x of list){ if (out.length >= n) break; if (!out.includes(x)) out.push(x); }
+  return {out, total: list.length};
+}
+function inspResults(){
+  const o = S.insp, now = seasonNow(), {out, total} = inspCompute(); S.inspIds = out.map(x => x.r.id);
+  if (!out.length) return `<div class="empty" style="margin-top:22px"><div class="e">🤔</div><h3>Rien ne correspond</h3><p>Essayez d'enlever une envie, de prendre plus de temps ou de changer d'ingrédient.</p></div>`;
+  const why = x => [x.r.time ? "⏱ " + x.r.time + " min" : "", ...x.hitW.map(w => "avec " + w.raw.toLowerCase()), ...x.hitE.map(e => e.e + " " + e.id.toLowerCase()), (x.r.seasons||[]).includes(now) ? seasonOf(now).e + " de saison" : "", (x.r.tags||[]).includes("Favorite") ? "❤️ favorite" : "", x.r.lastCooked && x.since > 21 ? "pas faite depuis " + Math.round(x.since / 7) + " sem." : ""].filter(Boolean).slice(0, 4).join(" · ");
+  const tog = id => `<button class="iconbtn" data-act="plan" data-v="${esc(id)}" aria-label="Ajouter aux courses" style="${S.plan.includes(id) ? "background:var(--basil);color:#fff" : ""}">${S.plan.includes(id) ? "✓" : "＋"}</button>`;
+  const card = x => `<a class="rc" href="#/recette/${esc(x.r.id)}" style="display:flex;align-items:center;gap:14px;padding:12px">
+      <div class="thumb" style="--g:${typeOf(x.r.type).g};--gl:${typeOf(x.r.type).gl};width:64px;height:64px;aspect-ratio:auto;border-radius:16px;flex:none">${x.r.photo ? `<img src="${esc(x.r.photo)}" alt="">` : `<span class="em" style="font-size:32px">${esc(x.r.emoji || "🍝")}</span>`}</div>
+      <div style="flex:1;min-width:0"><h4>${esc(x.r.title)}</h4><div class="miss">${esc(why(x))}</div></div>${tog(x.r.id)}</a>`;
+  return `<div class="sec" style="margin-top:22px"><h2 style="font-size:20px">${o.mode === "courses" ? "🛒 Notre sélection" : "👩‍🍳 À cuisiner"}</h2>${total > out.length ? '<a href="#" data-act="reshuffle">Autres idées</a>' : ""}</div>
+    <p class="muted" style="margin:-6px 0 12px;font-weight:600;font-size:14px">${total} recette${total > 1 ? "s correspondent" : " correspond"}. ${o.mode === "courses" ? "Touchez ＋ pour choisir, ou ajoutez tout d'un coup." : "Touchez une recette pour l'ouvrir."}</p>
+    <div class="stack">${out.map(card).join("")}</div>
+    ${o.mode === "courses" ? '<div style="margin-top:14px"><button class="btn wide" data-act="insp-all">🛒 Tout mettre en courses</button></div>' : ""}
+    ${planBar()}`;
+}
+function pageInspi(){
+  if (!S.insp) S.insp = {...INSP_DEF, ...store.get("insp", {})};
+  const o = S.insp;
+  const ch = (k, v, label, on) => `<button class="chip ${on ? "on" : ""}" data-act="insp" data-k="${k}" data-v="${esc(String(v))}">${label}</button>`;
+  const row = (q, html) => `<h3 class="ih">${q}</h3><div class="chips wrap-c">${html}</div>`;
+  return topbar() + `<div class="greet" style="margin-bottom:6px"><h1>✨ <em>Inspiration</em></h1></div>
+    <p class="muted" style="margin:0 0 6px;font-weight:600">Quelques réponses, et on vous propose des recettes de Popote.</p>
+    ${row("C'est pour…", ch("mode", "now", "👩‍🍳 Cuisiner maintenant", o.mode === "now") + ch("mode", "courses", "🛒 Faire les courses", o.mode === "courses"))}
+    ${o.mode === "courses" ? row("Combien de repas ?", [2, 3, 4, 5, 7].map(n => ch("n", n, n + " repas", o.n === n)).join("")) : ""}
+    ${row("Quoi ?", [["plat", "🍝 Un plat"], ["dessert", "🍰 Un dessert"], ["petitdej", "🥐 Petit-déj & goûter"]].map(([v, l]) => ch("type", v, l, o.type === v)).join(""))}
+    ${row("Combien de temps ?", [[20, "⚡ 20 min"], [30, "30 min"], [45, "45 min"], [0, "Peu importe"]].map(([v, l]) => ch("time", v, l, o.time === v)).join(""))}
+    ${row("Une envie ? (plusieurs possibles)", INSP_ENV.map(x => ch("envies", x.id, x.e + " " + x.id, o.envies.includes(x.id))).join(""))}
+    <h3 class="ih">Un ingrédient à utiliser ?</h3><label class="search">${I.search}<input id="iq" placeholder="Ex. courgette, poulet" value="${esc(o.ing)}" autocomplete="off"></label>
+    <div id="insp-res">${inspResults()}</div>`;
+}
 function pageRappels(){
   const list = S.occasions.map(o => ({...o, d: nextDate(o.day, o.month)})).sort((a,b) => a.d - b.d);
   return topbar() + `
@@ -1240,14 +1307,15 @@ function render(){
     case "recette": html = pageRecipe(decodeURIComponent(arg||"")); break;
     case "edit": html = pageEdit(decodeURIComponent(arg||"new")); break;
     case "archives": html = pageArchives(); break;
+    case "inspi": html = pageInspi(); break;
     case "frigo": html = pageFrigo(); break;
     case "idee": html = pageIdea(decodeURIComponent(arg||"")); break;
     case "rappels": html = pageRappels(); break;
     case "compte": html = pageCompte(); break;
     default: html = pageHome();
   }
-  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(["recette","archives"].includes(route) ? "recettes" : route === "idee" ? "frigo" : route || ""));
-  if (active && document.getElementById(active) && ["q","fq"].includes(active)){ const el = document.getElementById(active); el.focus(); try { el.setSelectionRange(caret, caret); } catch(e){} }
+  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(["recette","archives"].includes(route) ? "recettes" : route === "idee" ? "frigo" : route === "inspi" ? "" : route || ""));
+  if (active && document.getElementById(active) && ["q","fq","iq"].includes(active)){ const el = document.getElementById(active); el.focus(); try { el.setSelectionRange(caret, caret); } catch(e){} }
   bindInputs();
 }
 let lastRoute = "";
@@ -1262,6 +1330,7 @@ window.addEventListener("hashchange", () => {
 
 function bindInputs(){
   const q = $("#q"); if (q) q.oninput = e => { S.q = e.target.value; const list = filtered(); const res = $("#results"); if (res) res.innerHTML = list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<div class="empty"><div class="e">🔍</div><h3>Aucune recette trouvée</h3></div>`; const c = document.querySelector(".sec h2.muted"); if (c) c.textContent = list.length + " recette" + (list.length > 1 ? "s" : ""); };
+  const iq = $("#iq"); if (iq) iq.oninput = e => { S.insp.ing = e.target.value; saveInsp(); const res = $("#insp-res"); if (res) res.innerHTML = inspResults(); };
   const fq = $("#fq"); if (fq) fq.oninput = e => { S.frigoQ = e.target.value; render(); };
   const ff = $("#frigoForm"); if (ff) ff.onsubmit = e => { e.preventDefault(); const k = canon(S.frigoQ); if (k){ const all = allIngredients(); const m = all.find(x => x.k === k) || all.find(x => keyMatch(x.k, k)); addHave(m ? m.k : k); S.frigoQ = ""; } };
   document.querySelectorAll("[data-stepphoto-for]").forEach(inp => inp.onchange = async e => {
@@ -1339,6 +1408,8 @@ document.addEventListener("click", async e => {
     case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
     case "unstaple": backend.savePantry({...S.pantry, known: pantryKnown(), staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
     case "restaple": S.have = S.have.filter(h => h !== canon(v)); saveHave(); backend.savePantry({...S.pantry, known: pantryKnown(), staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), v])]}); break;
+    case "insp": { e.preventDefault(); const k = el.dataset.k; if (k === "envies") S.insp.envies = S.insp.envies.includes(v) ? S.insp.envies.filter(x => x !== v) : [...S.insp.envies, v]; else S.insp[k] = (k === "n" || k === "time") ? +v : v; saveInsp(); render(); break; }
+    case "insp-all": { e.preventDefault(); const add = (S.inspIds || []).filter(id => !S.plan.includes(id)); S.plan = [...S.plan, ...add]; savePlan(); toast(add.length ? add.length + " recette" + (add.length > 1 ? "s ajoutées" : " ajoutée") + " aux courses 🛒" : "Déjà dans les courses 🛒"); render(); break; }
     case "archive": { const r = (S.all||S.recipes).find(x => x.id === v); if (r){ const a = !r.archived; backend.saveRecipe({...r, archived: a, archivedAt: a ? Date.now() : null, updatedAt: Date.now()}); toast(a ? "Recette archivée 🗄️" : "Recette remise dans vos recettes ♻️"); } break; }
     case "addcmt": addComment(v); break;
     case "delcmt": { const r = (S.all||S.recipes).find(x => x.id === el.dataset.r); if (r && confirm("Supprimer ce commentaire ?")) backend.saveRecipe({...r, comments: (r.comments||[]).filter(c => c.id !== v), updatedAt: Date.now()}); break; }
