@@ -1207,8 +1207,11 @@ function inspCompute(){
     return {r, hitE, hitW, since, prot: prot(h), sc};
   }).filter(Boolean).sort((a, b) => b.sc - a.sc);
   const n = o.mode === "courses" ? o.n : 3, out = [];
-  if (o.mode === "courses") for (const x of list){ if (out.length >= n) break; if (x.prot !== "autre" && out.filter(y => y.prot === x.prot).length >= Math.ceil(n / 3)) continue; out.push(x); }
-  for (const x of list){ if (out.length >= n) break; if (!out.includes(x)) out.push(x); }
+  const full = list.filter(x => x.hitE.length === env.length && x.hitW.length === words.length);
+  const pool = full.length >= n ? full : [...full, ...list.filter(x => !full.includes(x))];
+  const vary = o.mode === "courses" && !o.envies.some(e => e === "Poisson" || e === "Viande");
+  if (vary) for (const x of pool){ if (out.length >= n) break; if (x.prot !== "autre" && out.filter(y => y.prot === x.prot).length >= Math.ceil(n / 3)) continue; out.push(x); }
+  for (const x of pool){ if (out.length >= n) break; if (!out.includes(x)) out.push(x); }
   return {out, total: list.length};
 }
 function inspResults(){
