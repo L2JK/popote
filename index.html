@@ -542,7 +542,7 @@ function demoBackend(){
   };
   let D = load();
   const persist = () => { store.set("demo3", D); pull(); };
-  const pull = () => { S.recipes = D.recipes; S.occasions = D.occasions; S.pantry = D.pantry; S.logins = D.logins; render(); };
+  const pull = () => { S.all = D.recipes; S.recipes = D.recipes.filter(r => !r.archived); S.occasions = D.occasions; S.pantry = D.pantry; S.logins = D.logins; render(); };
   return {
     async start(){
       if (sessionStorage.getItem("popote-demo-in")){ S.user = {email:"demo"}; S.lastSignIn = new Date(); pull(); logOpen("ouverture"); }
@@ -582,7 +582,7 @@ function firebaseBackend(){
         S.user = user;
         S.lastSignIn = user.metadata && user.metadata.lastSignInTime ? new Date(user.metadata.lastSignInTime) : null;
         const col = n => F.collection(db, n);
-        unsubs.push(F.onSnapshot(col("recipes"), s => { S.recipes = s.docs.map(d => ({id:d.id, ...d.data()})); S.ready = true; render(); }));
+        unsubs.push(F.onSnapshot(col("recipes"), s => { S.all = s.docs.map(d => ({id:d.id, ...d.data()})); S.recipes = S.all.filter(r => !r.archived); S.ready = true; render(); }));
         unsubs.push(F.onSnapshot(col("occasions"), s => { S.occasions = s.docs.map(d => ({id:d.id, ...d.data()})); render(); }));
         unsubs.push(F.onSnapshot(F.doc(db,"meta","pantry"), s => { if (s.exists()) S.pantry = {staples: DEFAULT_STAPLES, ...s.data()}; render(); }));
         unsubs.push(F.onSnapshot(F.query(col("logins"), F.orderBy("at","desc"), F.limit(60)), s => {
@@ -711,7 +711,7 @@ function pageHome(){
   const rail = list => `<div class="rail">${list.map(card).join("")}</div>`;
   let hero = "";
   if (upcoming){
-    const r = S.recipes.find(x => x.id === upcoming.recipeId);
+    const r = (S.all||S.recipes).find(x => x.id === upcoming.recipeId);
     const n = daysUntil(upcoming.d);
     const soon = n <= (upcoming.remind || 3);
     hero = `<a class="hero fade" href="${r ? "#/recette/" + esc(r.id) : "#/rappels"}">
@@ -770,10 +770,16 @@ function pageList(){
       ${SEASONS.map(x => `<button class="chip acc ${S.fSeason === x.id ? "on" : ""}" data-act="season" data-v="${x.id}">${x.e} ${x.label}${x.id === seasonNow() ? " · maintenant" : ""}</button>`).join("")}
     </div>
     <div class="sec" style="margin-top:20px"><h2 style="font-size:18px" class="muted">${list.length} recette${list.length > 1 ? "s" : ""}</h2></div>
-    <div id="results">${list.length ? `<div class="grid">${list.map(card).join("")}</div>` : (S.recipes.length ? `<div class="empty"><div class="e">🔍</div><h3>Aucune recette trouvée</h3><p>Essayez un autre mot ou retirez un filtre.</p></div>` : emptyState())}</div>`;
+    <div id="results">${list.length ? `<div class="grid">${list.map(card).join("")}</div>` : (S.recipes.length ? `<div class="empty"><div class="e">🔍</div><h3>Aucune recette trouvée</h3><p>Essayez un autre mot ou retirez un filtre.</p></div>` : emptyState())}</div>
+    ${(S.all||[]).some(r => r.archived) ? `<div style="text-align:center;margin:28px 0 8px"><a class="btn ghost" href="#/archives">🗄️ Archives (${S.all.filter(r => r.archived).length})</a></div>` : ""}`;
+}
+function pageArchives(){
+  const list = (S.all||[]).filter(r => r.archived).sort((a,b) => (b.archivedAt||0) - (a.archivedAt||0));
+  return topbar() + `<div class="greet" style="margin-bottom:14px"><h1>🗄️ Archives</h1><p class="muted" style="margin-top:6px">Testées, pas gardées. On s'en souvient, mais elles ne s'affichent plus dans nos recettes.</p></div>
+    ${list.length ? `<div class="grid">${list.map(card).join("")}</div>` : `<div class="empty"><div class="e">🗄️</div><h3>Aucune recette archivée</h3><p>Depuis une recette, touchez « Archiver ».</p></div>`}`;
 }
 function pageRecipe(id){
-  const r = S.recipes.find(x => x.id === id);
+  const r = (S.all||S.recipes).find(x => x.id === id);
   if (!r) return topbar() + (S.ready || DEMO ? `<div class="empty"><div class="e">🤷</div><h3>Recette introuvable</h3><a class="btn" href="#/recettes">Retour aux recettes</a></div>` : "");
   const t = typeOf(r.type);
   const sv = S.servings[id] || r.servings || 2;
@@ -796,11 +802,13 @@ function pageRecipe(id){
       <div class="fact"><span class="i">🔁</span><div><b>${r.cooked || 0} fois</b><small>${r.lastCooked ? "dernière : " + new Date(r.lastCooked).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}) : "cuisinée"}</small></div></div>
       ${occ.map(o => `<div class="fact"><span class="i">${esc(o.emoji || "🎂")}</span><div><b>${o.day} ${MONTHS[o.month-1]}</b><small>${esc(o.title)}</small></div></div>`).join("")}
     </div>
+    ${r.archived ? `<div style="margin:16px 0 0;padding:12px 14px;border-radius:14px;background:rgba(127,127,127,.12);font-size:14px">🗄️ Recette archivée : testée, pas gardée. Elle ne s'affiche plus dans vos recettes, le frigo ni l'accueil.</div>` : ""}
     <div class="row" style="margin:18px 0 6px">
       <button class="btn" data-act="cook" data-v="${esc(id)}">${I.play} Mode cuisine</button>
       <button class="btn ghost" data-act="cooked" data-v="${esc(id)}">✅ On l'a refaite !</button>
       <button class="btn ghost" data-act="courses" data-v="${esc(id)}">🛒 Courses</button>
       <button class="btn ghost" data-act="share" data-v="${esc(id)}">📤 Partager</button>
+      <button class="btn ghost" data-act="archive" data-v="${esc(id)}">${r.archived ? "♻️ Remettre dans nos recettes" : "🗄️ Archiver"}</button>
       ${r.link && safeUrl(r.link) ? `<a class="btn ghost" href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(safeUrl(r.link)))}</a>` : ""}
     </div>
     <div class="cols">
@@ -826,7 +834,7 @@ function pageRecipe(id){
 let draft = null;
 function pageEdit(id){
   const isNew = id === "new";
-  const r = isNew ? (draft && draft.isNew ? draft : {id: uid(), isNew: true, title:"", emoji:"🍝", type:"plat", tags:[], seasons:[], time:"", servings:2, ingredients:[], steps:[], notes:"", rating:0, cooked:0}) : S.recipes.find(x => x.id === id);
+  const r = isNew ? (draft && draft.isNew ? draft : {id: uid(), isNew: true, title:"", emoji:"🍝", type:"plat", tags:[], seasons:[], time:"", servings:2, ingredients:[], steps:[], notes:"", rating:0, cooked:0}) : (S.all||S.recipes).find(x => x.id === id);
   if (!r) return topbar() + `<div class="empty"><h3>Recette introuvable</h3></div>`;
   if (!draft || draft.id !== r.id) draft = JSON.parse(JSON.stringify(r));
   const t = typeOf(draft.type);
@@ -1089,7 +1097,7 @@ function planItems(){
   const push = (n, q, u) => { const k = canon(n); const e = m.get(k) || {n: cleanName(n), parts: {}, extra: []}; if (q != null) e.parts[u || ""] = (e.parts[u || ""] || 0) + q; else { const pm = String(n).match(/\(([^)]*)\)/); if (pm) e.extra.push(pm[1]); } m.set(k, e); };
   S.plan.forEach(id => {
     if (id.startsWith("idea:")){ const mm = S.ideaCache[id.slice(5)]; if (mm) mealIngs(mm).forEach(g => { const p = parseIngredient((enMeasure(g.me) + " " + g.n).trim()); if (p) push(p.n, p.q, p.u); }); return; }
-    const r = S.recipes.find(x => x.id === id); if (r) (r.ingredients || []).forEach(i => push(i.n, i.q, i.u));
+    const r = (S.all||S.recipes).find(x => x.id === id); if (r) (r.ingredients || []).forEach(i => push(i.n, i.q, i.u));
   });
   return [...m.values()].map(e => ({n: e.n, qs: [...Object.entries(e.parts).map(([u, q]) => (fmtQty(q, u) + (u ? " " + u : "")).trim()), ...e.extra].join(" + ")}));
 }
@@ -1170,7 +1178,7 @@ function pageRappels(){
   return topbar() + `
     <div class="greet" style="margin-bottom:6px"><h1>Nos <em>rendez-vous</em><br>gourmands</h1></div>
     <p class="muted" style="margin:0 0 18px;font-weight:600">Les recettes qui reviennent chaque année. Ajoutez-les à votre calendrier pour recevoir un rappel quelques jours avant.</p>
-    <div class="stack">${list.map(o => { const r = S.recipes.find(x => x.id === o.recipeId); const n = daysUntil(o.d); return `
+    <div class="stack">${list.map(o => { const r = (S.all||S.recipes).find(x => x.id === o.recipeId); const n = daysUntil(o.d); return `
       <div class="occ fade"><div class="d"><b>${o.day}</b><span>${MONTHS[o.month-1]}</span></div>
         <div class="t"><b>${esc(o.emoji || "🎂")} ${esc(o.title)}</b><small>${r ? esc(r.title) + " · " : ""}${n === 0 ? "aujourd'hui !" : "dans " + n + " jour" + (n > 1 ? "s" : "")}</small></div>
         <button class="iconbtn" data-act="ics" data-v="${esc(o.id)}" aria-label="Ajouter au calendrier">${I.cal}</button>
@@ -1231,13 +1239,14 @@ function render(){
     case "recettes": html = pageList(); break;
     case "recette": html = pageRecipe(decodeURIComponent(arg||"")); break;
     case "edit": html = pageEdit(decodeURIComponent(arg||"new")); break;
+    case "archives": html = pageArchives(); break;
     case "frigo": html = pageFrigo(); break;
     case "idee": html = pageIdea(decodeURIComponent(arg||"")); break;
     case "rappels": html = pageRappels(); break;
     case "compte": html = pageCompte(); break;
     default: html = pageHome();
   }
-  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(route === "recette" ? "recettes" : route === "idee" ? "frigo" : route || ""));
+  $("#app").innerHTML = `<div class="wrap">${html}</div>` + (["edit","compte"].includes(route) ? "" : nav(["recette","archives"].includes(route) ? "recettes" : route === "idee" ? "frigo" : route || ""));
   if (active && document.getElementById(active) && ["q","fq"].includes(active)){ const el = document.getElementById(active); el.focus(); try { el.setSelectionRange(caret, caret); } catch(e){} }
   bindInputs();
 }
@@ -1247,7 +1256,7 @@ window.addEventListener("hashchange", () => {
   if (!location.hash.startsWith("#/edit")) draft = null;
   if (r !== lastRoute) window.scrollTo(0, 0);
   lastRoute = r;
-  if (r === "recette"){ const rec = S.recipes.find(x => x.id === decodeURIComponent(location.hash.split("/")[2]||"")); if (rec) track("view_recipe", {recipe: rec.title}); }
+  if (r === "recette"){ const rec = (S.all||S.recipes).find(x => x.id === decodeURIComponent(location.hash.split("/")[2]||"")); if (rec) track("view_recipe", {recipe: rec.title}); }
   render();
 });
 
@@ -1257,7 +1266,7 @@ function bindInputs(){
   const ff = $("#frigoForm"); if (ff) ff.onsubmit = e => { e.preventDefault(); const k = canon(S.frigoQ); if (k){ const all = allIngredients(); const m = all.find(x => x.k === k) || all.find(x => keyMatch(x.k, k)); addHave(m ? m.k : k); S.frigoQ = ""; } };
   document.querySelectorAll("[data-stepphoto-for]").forEach(inp => inp.onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    const r = S.recipes.find(x => x.id === inp.dataset.stepphotoFor); if (!r) return;
+    const r = (S.all||S.recipes).find(x => x.id === inp.dataset.stepphotoFor); if (!r) return;
     toast("Envoi de la photo…");
     const ph = await compressImage(f, 640, 110000);
     const stepPhotos = (r.steps || []).map((_, k) => (r.stepPhotos || [])[k] || ""); stepPhotos[+inp.dataset.step] = ph;
@@ -1266,7 +1275,7 @@ function bindInputs(){
   });
   document.querySelectorAll("[data-photo-for]").forEach(inp => inp.onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    const r = S.recipes.find(x => x.id === inp.dataset.photoFor); if (!r) return;
+    const r = (S.all||S.recipes).find(x => x.id === inp.dataset.photoFor); if (!r) return;
     toast("Envoi de la photo…");
     const photo = await compressImage(f);
     try { await backend.saveRecipe({...r, photo, updatedAt: Date.now()}); toast("Photo mise à jour 📸"); }
@@ -1291,7 +1300,7 @@ document.addEventListener("click", async e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   const act = el.dataset.act, v = el.dataset.v;
   const curId = decodeURIComponent((location.hash.split("/")[2]) || "");
-  const cur = () => S.recipes.find(r => r.id === curId);
+  const cur = () => (S.all||S.recipes).find(r => r.id === curId);
   switch(act){
     case "theme": { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; store.set("themeOverride", t === sysTheme() ? null : t); break; }
     case "back": e.preventDefault(); if (history.length > 1) history.back(); else location.hash = "#/"; break;
@@ -1301,9 +1310,9 @@ document.addEventListener("click", async e => {
     case "serv": { const r = cur(); const s = (S.servings[curId] || r.servings || 2) + (+v); S.servings[curId] = Math.max(1, Math.min(40, s)); render(); break; }
     case "check": { const k = +v; const c = S.checked[curId] || []; S.checked[curId] = c.includes(k) ? c.filter(x => x !== k) : [...c, k]; render(); break; }
     case "rate": { const r = cur(); await backend.saveRecipe({...r, rating: +v === r.rating ? 0 : +v}); break; }
-    case "fav": { const r = S.recipes.find(x => x.id === v); const tags = r.tags || []; await backend.saveRecipe({...r, tags: tags.includes("Favorite") ? tags.filter(t => t !== "Favorite") : [...tags, "Favorite"]}); break; }
+    case "fav": { const r = (S.all||S.recipes).find(x => x.id === v); const tags = r.tags || []; await backend.saveRecipe({...r, tags: tags.includes("Favorite") ? tags.filter(t => t !== "Favorite") : [...tags, "Favorite"]}); break; }
     case "cooked": { const r = cur(); await backend.saveRecipe({...r, cooked: (r.cooked||0) + 1, lastCooked: Date.now()}); toast("Miam ! Notée comme refaite 😋"); track("cooked", {recipe: r.title}); break; }
-    case "cook": openCook(S.recipes.find(r => r.id === v)); break;
+    case "cook": openCook((S.all||S.recipes).find(r => r.id === v)); break;
     case "emoji": readDraft(); draft.emoji = v; draft.photo = ""; redrawEdit(); break;
     case "nophoto": readDraft(); draft.photo = ""; redrawEdit(); break;
     case "ftype": readDraft(); draft.type = v; redrawEdit(); break;
@@ -1330,8 +1339,9 @@ document.addEventListener("click", async e => {
     case "addidea": e.preventDefault(); el.disabled = true; await addIdea(v); el.disabled = false; break;
     case "unstaple": backend.savePantry({...S.pantry, known: pantryKnown(), staples: (S.pantry.staples||DEFAULT_STAPLES).filter(x => x !== v)}); break;
     case "restaple": S.have = S.have.filter(h => h !== canon(v)); saveHave(); backend.savePantry({...S.pantry, known: pantryKnown(), staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), v])]}); break;
+    case "archive": { const r = (S.all||S.recipes).find(x => x.id === v); if (r){ const a = !r.archived; backend.saveRecipe({...r, archived: a, archivedAt: a ? Date.now() : null, updatedAt: Date.now()}); toast(a ? "Recette archivée 🗄️" : "Recette remise dans vos recettes ♻️"); } break; }
     case "addcmt": addComment(v); break;
-    case "delcmt": { const r = S.recipes.find(x => x.id === el.dataset.r); if (r && confirm("Supprimer ce commentaire ?")) backend.saveRecipe({...r, comments: (r.comments||[]).filter(c => c.id !== v), updatedAt: Date.now()}); break; }
+    case "delcmt": { const r = (S.all||S.recipes).find(x => x.id === el.dataset.r); if (r && confirm("Supprimer ce commentaire ?")) backend.saveRecipe({...r, comments: (r.comments||[]).filter(c => c.id !== v), updatedAt: Date.now()}); break; }
     case "addstaple": promptSheet("Toujours dans le placard", "Ex. vinaigre, farine…", val => { const x = cleanName(String(val || "").trim()).toLowerCase(); if (x){ S.have = S.have.filter(h => h !== canon(x)); saveHave(); backend.savePantry({...S.pantry, known: [...new Set([...pantryKnown(), x])], staples: [...new Set([...(S.pantry.staples||DEFAULT_STAPLES), x])]}); } }); break;
     case "editocc": occSheet(v); break;
     case "ics": downloadIcs(S.occasions.find(o => o.id === v)); break;
@@ -1341,9 +1351,9 @@ document.addEventListener("click", async e => {
     case "logout": await backend.signOut(); break;
     case "close": closeModal(); break;
     case "timer": e.preventDefault(); startTimer(+v, el.dataset.l || "Minuteur"); break;
-    case "share": shareRecipe(S.recipes.find(r => r.id === v)); break;
-    case "courses": { const r = S.recipes.find(x => x.id === v); coursesSheet(itemsFromRecipe(r), r.title); break; }
-    case "courses-miss": { e.preventDefault(); const r = S.recipes.find(x => x.id === v); let names = []; try { names = JSON.parse(el.dataset.miss); } catch(err){} const its = itemsFromRecipe(r).filter(it => names.includes(it.n)); coursesSheet(its, r.title); break; }
+    case "share": shareRecipe((S.all||S.recipes).find(r => r.id === v)); break;
+    case "courses": { const r = (S.all||S.recipes).find(x => x.id === v); coursesSheet(itemsFromRecipe(r), r.title); break; }
+    case "courses-miss": { e.preventDefault(); const r = (S.all||S.recipes).find(x => x.id === v); let names = []; try { names = JSON.parse(el.dataset.miss); } catch(err){} const its = itemsFromRecipe(r).filter(it => names.includes(it.n)); coursesSheet(its, r.title); break; }
     case "shortcut-help": e.preventDefault(); shortcutHelp(); break;
     case "scname": { store.set("shortcutName", $("#scname").value.trim()); toast("C'est noté 👍"); break; }
     case "paste": pasteSheet(); break;
@@ -1599,7 +1609,7 @@ function confirmSheet(title, sub, onOk){
 }
 function addComment(id, title){
   promptSheet(title || "Un commentaire pour la prochaine fois", "Ex. moins de piment, 5 min de cuisson en plus…", async txt => {
-    const r = S.recipes.find(x => x.id === id); if (!txt || !r) return;
+    const r = (S.all||S.recipes).find(x => x.id === id); if (!txt || !r) return;
     try { await backend.saveRecipe({...r, comments: [...(r.comments||[]), {id: uid(), t: Date.now(), text: txt}], updatedAt: Date.now()}); toast("Commentaire ajouté 💬"); }
     catch(err){ toast("Erreur : " + err.message); }
   });
@@ -1633,7 +1643,7 @@ function occSheet(id){
   const del = m.querySelector("#o-del"); if (del) del.onclick = async () => { closeModal(); await backend.deleteOcc(o.id); toast("Supprimé"); };
 }
 function downloadIcs(o){
-  const r = S.recipes.find(x => x.id === o.recipeId);
+  const r = (S.all||S.recipes).find(x => x.id === o.recipeId);
   const d = nextDate(o.day, o.month);
   const p = n => String(n).padStart(2, "0");
   const ds = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
@@ -1751,7 +1761,7 @@ if (darkMQ.addEventListener) darkMQ.addEventListener("change", onSysTheme); else
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") applyTheme(); });
 backend = DEMO ? demoBackend() : firebaseBackend();
 window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", scrollY > 200), {passive: true});
-window.__popote = {recipes: () => S.recipes, save: r => backend.saveRecipe(r), compress: compressImage};
+window.__popote = {recipes: () => S.all || S.recipes, save: r => backend.saveRecipe(r), compress: compressImage};
 drawTimers();
 backend.start().catch(err => { $("#app").innerHTML = `<div class="empty"><div class="e">😵</div><h3>Impossible de démarrer</h3><p>${esc(err.message)}</p></div>`; });
 if ("serviceWorker" in navigator && location.protocol === "https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
